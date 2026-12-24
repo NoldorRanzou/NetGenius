@@ -453,9 +453,15 @@ void CSpriteObject::blink(Uint16 frametime)
     m_blinktime = frametime;
 }
 
+// Paso K5-5: Keen Galaxy listens here, so the server can tell the clients about the sounds of the level.
+// If it returns false, the sound is not played on this computer
+bool (*gSpriteSoundHook)(CSpriteObject &obj, int snd) = nullptr;
+
 void CSpriteObject::playSound(const GameSound snd,
                               const SoundPlayMode mode )
 {
+    if (gSpriteSoundHook != nullptr && !gSpriteSoundHook(*this, static_cast<int>(snd)))
+        return;   // Paso K5-5
     gAudio.playStereofromCoord(static_cast<const int>(snd), mode, scrx);
 }
 

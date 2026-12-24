@@ -48,13 +48,14 @@ static CGalaxySpriteObject *K4_NetKeenObject(std::shared_ptr<CMap> map, const in
 {
     static const direction_t horDir[4] = {CENTER, RIGHT, CENTER, LEFT};   // order: up, right, down, left
     static const direction_t verDir[4] = {UP, CENTER, DOWN, CENTER};
-    static const int dart[4] = {256, 260, 258, 262};                      // the darts of Keen 4
     const int plat = 0x316A;                                              // the platform of Keen 4
 
     if (id >= 45 && id <= 56)            // turrets
     {
         const int d = (id - 45) % 4;
-        return new galaxy::AutoShot(map, id, x, y, horDir[d], verDir[d], dart[d], 0);
+        // Paso K5-3: they shoot the purple laser of NetKeen (the one of Keen 5), not the darts of Keen 4
+        return new galaxy::AutoShot(map, id, x, y, horDir[d], verDir[d],
+                                    gNetKeenSpriteBase + NK_SPR_LASER, 0, true);
     }
     if (id >= 36 && id <= 39)            // platforms that follow the arrows (red)
         return new galaxy::CVarPlatform(map, id, x, y, horDir[id - 36], verDir[id - 36], plat, 0);

@@ -7,6 +7,8 @@
 
 #include "CMapPlayGalaxy.h"
 #include "common/ai/CPlayerBase.h"
+#include "common/ai/CSpriteItem.h"  // Paso K5-5
+#include "common/ai/Autogun.h"      // Paso K5-5
 #include "common/ai/CFlag.h"  // Paso K4-23a
 #include "common/ai/CBullet.h"  // Paso K4-60c3: gBombHits
 #include "common/ai/platform/CPlatform.h"  // Paso K4-27a
@@ -37,6 +39,7 @@
 #include "GalaxyEngine.h"
 
 #include <fstream>   // Paso K4-75a
+#include <map>       // Paso K5-5
 
 // Paso K4-75a: show the names over the other Keens? Chosen in PLAYER SETUP and kept in shownames.txt (0 = no)
 static bool LoadShowNames()
@@ -93,6 +96,9 @@ void NetTest_SendEnemies(int level, const int* xs, const int* ys,
                          const int* sprites, const int* flags, int count);  // Paso K4-13a
 int NetTest_GetEnemyCount(int myLevel);                                 // Paso K4-13b
 void NetTest_GetEnemy(int i, int& x, int& y, int& sprite, int& flags);  // Paso K4-13b
+void NetTest_SendWorldSound(int level, int snd, int owner, int x, int y);            // Paso K5-5
+bool NetTest_NextWorldSound(int myLevel, int& snd, int& owner, int& x, int& y);      // Paso K5-5
+extern bool (*gSpriteSoundHook)(CSpriteObject &obj, int snd);                        // Paso K5-5: lives in CSpriteObject.cpp
 std::string NetTest_GetPlayerName(int slot);  // Paso K4-25d: lives in NetTest.cpp
 int NetTest_GetPlayerPing(int slot);          // Paso K4-25d: -1 = not online
 void NetTest_SendInventory(const void* data, int size, int count);  // Paso K4-20: lives in NetTest.cpp
@@ -577,6 +583,81 @@ static bool NearMyBlast(int x, int y)
     return false;
 }
 
+// Paso K5-5: the sounds of monsters, turrets and shots exist only on the server: it tells the clients about them
+static int sSoundLevel = -1;   // the level we are playing
+
+static bool OnSpriteSound(CSpriteObject &obj, int snd)
+{
+    if (dynamic_cast<CGalaxySpriteObject*>(&obj) == nullptr)
+        return true;   // another game (Keen 1, 2 or 3)
+
+    // The clients already make these sounds by themselves
+    const bool clientsKnow = obj.cansupportplayer ||
+                             dynamic_cast<galaxy::CPlayerBase*>(&obj) != nullptr ||
+                             dynamic_cast<galaxy::CPlatform*>(&obj) != nullptr ||
+                             dynamic_cast<galaxy::CFlag*>(&obj) != nullptr ||
+                             dynamic_cast<galaxy::CSpriteItem*>(&obj) != nullptr;
+    if (!clientsKnow && NetTest_GetServerStartResult() == 1 && NetTest_GetServerLevel() < 0)
+    {
+        int owner = -1;
+        if (auto *bomb = dynamic_cast<galaxy::CBomb*>(&obj))
+            owner = bomb->getThrower();
+        else if (dynamic_cast<galaxy::CBullet*>(&obj) != nullptr)
+            owner = int(obj.getSpriteVariantIdx());
+        NetTest_SendWorldSound(sSoundLevel, snd, owner, int(obj.getXPosition()), int(obj.getYPosition()));
+    }
+
+    // Turrets of NetKeen: only the ones near our screen, and those that shoot together sound once
+    auto *gun = dynamic_cast<galaxy::AutoShot*>(&obj);
+    if (gun != nullptr && gun->isLaser() && snd == int(GameSound::ROBORED_SHOOT))
+    {
+        static Uint32 lastLaser = 0;
+        const Uint32 now = SDL_GetTicks();
+        if (!gun->calcVisibility() || now - lastLaser < 100)
+            return false;
+        lastLaser = now;
+    }
+    return true;
+}
+
+// Paso K5-5: Client: play the sounds that the server told us about, if they happen near our screen
+static void PlayServerSounds(CMap &map)
+{
+    static std::map<int, Uint32> lastTime;   // when each sound was played
+    const int margin = gBehaviorEngine.getPhysicsSettings().misc.visibility << CSF;
+    const auto scroll = map.getMainScrollCoords();
+    const SDL_Rect gameres = gVideoDriver.getGameResolution().SDLRect();
+
+    int snd, owner, x, y;
+    while (NetTest_NextWorldSound(map.getLevel(), snd, owner, x, y))
+    {
+        if (snd < 0 || snd >= int(GameSound::NUM_SOUNDS))
+            continue;   // Safety
+
+        // My own shots and bombs already sound here, except when they hit something that only the server saw
+        if (owner >= 0 && owner == NetTest_GetMySlot())
+        {
+            const bool newHit = (snd == int(GameSound::SHOT_HIT) && !NearMyImpact(x, y)) ||
+                                (snd == int(GameSound::MINE_EXPLOSION) && !NearMyBlast(x, y));
+            if (!newHit)
+                continue;
+        }
+
+        const int left = (int(scroll.x) << STC) - margin;
+        const int top  = (int(scroll.y) << STC) - margin;
+        const int right  = (int(scroll.x + gameres.w) << STC) + margin;
+        const int bottom = (int(scroll.y + gameres.h) << STC) + margin;
+        if (x < left || x > right || y < top || y > bottom)
+            continue;   // too far
+
+        const Uint32 now = SDL_GetTicks();
+        if (lastTime.count(snd) && now - lastTime[snd] < 60)
+            continue;   // several at the same time sound once
+        lastTime[snd] = now;
+        gAudio.playStereofromCoord(snd, SoundPlayMode::PLAY_NOW, (x >> STC) - int(scroll.x));
+    }
+}
+
 // Paso K4-71b: spectators: the Keen we watch crossed a door or came back to life far away: take the view there
 // (the normal camera only slides, and the walls of each room stop it)
 static void SpecFollowJump(galaxy::CPlayerBase *lead)
@@ -621,6 +702,12 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
     // Paso K4-13b: Client in the server's level: enemies, shots and items are copies from the server
     const bool netClient = (NetTest_GetServerLevel() == mpMap->getLevel());
     
+    // Paso K5-5: sounds of the level
+    sSoundLevel = mpMap->getLevel();
+    gSpriteSoundHook = OnSpriteSound;
+    if (netClient)
+        PlayServerSounds(*mpMap);
+
     // Paso K4-15: where every Keen is, so enemies near ANY Keen stay awake (not only near our screen)
     int keenX[8], keenY[8], keenCount = 0;
     for (auto &o : mObjectPtr)

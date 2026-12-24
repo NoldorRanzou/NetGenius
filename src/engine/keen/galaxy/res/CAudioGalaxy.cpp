@@ -17,6 +17,32 @@
 #include <base/audio/Audio.h>
 #include <fstream>
 
+// Paso K5-4: the shot of the turrets of NetKeen. The sounds of Keen 4 do not have it,
+// so it travels inside the program and takes a place that Keen 4 leaves unused.
+namespace
+{
+const unsigned int NK_TURRET_SLOT = 29;
+
+// PC Speaker version
+const gs_byte NK_TURRET_PC[] =
+{
+    0x1C, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x14, 0x17, 0x1B, 0x1D, 0x22, 0x27,
+    0x2B, 0x2F, 0x36, 0x3A, 0x3D, 0x41, 0x46, 0x50, 0x5A, 0x65, 0x68, 0x6E,
+    0x74, 0x77, 0x7A, 0x7F, 0x84, 0x94, 0x9F, 0xA0, 0xA0, 0xA0, 0x00
+};
+
+// Sound Blaster (AdLib) version
+const gs_byte NK_TURRET_AL[] =
+{
+    0x1C, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x50, 0x00, 0x00, 0x00, 0xA4, 0xF5,
+    0x65, 0x95, 0x00, 0x01, 0x01, 0x29, 0x9A, 0x29, 0xB6, 0x30, 0x06, 0x7B,
+    0x79, 0x77, 0x76, 0x74, 0x72, 0x70, 0x6D, 0x6B, 0x69, 0x68, 0x64, 0x61,
+    0x5D, 0x5A, 0x56, 0x53, 0x4D, 0x4A, 0x46, 0x41, 0x3A, 0x33, 0x2E, 0x1E,
+    0x07, 0x00, 0x00, 0x00
+};
+}
+
+
 /**
  * Caution: This is Galaxy only and will be replaced some time
  * This function loads the PC Speaker sounds to CG (Galaxy Version, similar to Vorticon Version but not equal.)
@@ -119,7 +145,7 @@ void CAudioGalaxy::setupAudioMap()
     mapIt(4, GameSound::KEEN_SWIM, 26);
     mapIt(4, GameSound::KEEN_SWIM_TO_LAND, 27);
     mapIt(4, GameSound::BOUNCE_LOW, 28);
-    //mapIt(4, , 29);
+    mapIt(4, GameSound::ROBORED_SHOOT, int(NK_TURRET_SLOT));   // Paso K5-4: turrets of NetKeen
     mapIt(4, GameSound::TRESURE_STEALER_TELEPORT, 30);
     mapIt(4, GameSound::RESCUE_COUNCIL_MEMBER, 31);
     mapIt(4, GameSound::LICK_FIREBREATH, 32);
@@ -581,6 +607,31 @@ bool CAudioGalaxy::LoadFromAudioCK(const unsigned int dictOffset)
     gLogging.ftextOut("CAudioGalaxy::LoadFromAudioCK(): Finished caching %d "
                       "sound effect(s) from "
                       "OPL and PC Speaker Emulator...<br>", succReadSounds);
+
+    // Paso K5-4: put the shot of the turrets of NetKeen in its place (first half: PC Speaker, second half: AdLib)
+    if(gBehaviorEngine.getEpisode() == 4)
+    {
+        const size_t half = m_soundslot.size()/2;
+
+        // A mod with its own sound map could be using that place: then leave it alone
+        bool isFree = (NK_TURRET_SLOT < half);
+        for(const auto &entry : sndSlotMapGalaxy[4])
+        {
+            if(entry.second == int(NK_TURRET_SLOT) && entry.first != int(GameSound::ROBORED_SHOOT))
+                isFree = false;
+        }
+
+        if(isFree)
+        {
+            const Uint8 formatsize = (audioSpec.format == AUDIO_S16) ? 2 : 1;
+            readPCSpeakerSoundintoWaveForm(m_soundslot[NK_TURRET_SLOT], NK_TURRET_PC, formatsize);
+            readISFintoWaveForm(m_soundslot[half + NK_TURRET_SLOT], NK_TURRET_AL, formatsize);
+        }
+        else
+        {
+            sndSlotMapGalaxy[4][int(GameSound::ROBORED_SHOOT)] = sndSlotMapGalaxy[4][int(GameSound::DARTGUN_SHOOT)];
+        }
+    }
 
     return true;
 }

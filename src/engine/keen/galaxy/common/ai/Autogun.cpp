@@ -16,8 +16,10 @@ namespace galaxy
 
 
 AutoShot::AutoShot(std::shared_ptr<CMap> pMap, const Uint32 foeID, const Uint32 x, const Uint32 y,
-         direction_t horDir, direction_t vertDir, int basesprite, const int sprVar) :
-CGalaxySpriteObject(pMap, foeID, x, y, sprVar)
+         direction_t horDir, direction_t vertDir, int basesprite, const int sprVar,
+         const bool laser) :
+CGalaxySpriteObject(pMap, foeID, x, y, sprVar),
+mLaser(laser)
 {
     // Coding for autogun. It covers Keen 4 Darts in Pyramids and the auto shooting guns in Keen 5
 
@@ -28,7 +30,7 @@ CGalaxySpriteObject(pMap, foeID, x, y, sprVar)
 
     mBaseSprite = basesprite;
 
-    if(ep == 4)
+    if(ep == 4 && !mLaser)   // Paso K5-3: the laser starts exactly on its mark
     {
         if(xDirection == LEFT && yDirection == CENTER)
         {
@@ -105,7 +107,13 @@ void AutoShot::waiting()
         }
     }
     
-    if( mTimer < WAIT_TIME )
+    if( mLaser )   // Paso K5-3
+    {
+        if( mSinceShot < LASER_WAIT )
+            return;
+        mSinceShot = 0;
+    }
+    else if( mTimer < WAIT_TIME )
     {
         mTimer++;
         return;
@@ -122,7 +130,11 @@ void AutoShot::waiting()
     mTimer = 0;
     processState = &AutoShot::flying;
 
-    if(ep == 4)
+    if(mLaser)
+    {
+        playSound(GameSound::ROBORED_SHOOT);   // Paso K5-4: the sound of NetKeen
+    }
+    else if(ep == 4)
     {
         playSound(GameSound::DARTGUN_SHOOT);
     }
@@ -174,6 +186,18 @@ void AutoShot::getTouchedBy(CSpriteObject &theObject)
 
 void AutoShot::setWaitStatus()
 {        
+    // Paso K5-3: the laser shows its flash first
+    if(mLaser)
+    {
+        if(processState == &AutoShot::flying)
+        {
+            mTimer = 0;
+            mSpriteIdx = mBaseSprite + 4;
+            processState = &AutoShot::laserHit;
+        }
+        return;
+    }
+
     // wait! in keen 4 it has to return
     processState = &AutoShot::waiting;
     if(gBehaviorEngine.getEpisode() > 4)
@@ -186,13 +210,30 @@ void AutoShot::setWaitStatus()
 
 
 
+// Paso K5-3: the flash of the laser: two pictures, then it is hidden until the next shot
+void AutoShot::laserHit()
+{
+    if(mTimer >= 2*LASER_HIT_ANIM)
+    {
+        dontdraw = true;
+        processState = &AutoShot::waiting;
+        return;
+    }
+    mSpriteIdx = mBaseSprite + 4 + mTimer / LASER_HIT_ANIM;
+}
+
+
 // When autogun is waiting to shoot!
 void AutoShot::flying()
 {    
-  moveXDir(xDirection*FLY_SPEED);
-  moveYDir(yDirection*FLY_SPEED);
+  const int speed = mLaser ? LASER_SPEED : FLY_SPEED;   // Paso K5-3
+  moveXDir(xDirection*speed);
+  moveYDir(yDirection*speed);
     
-  mSpriteIdx = mBaseSprite + (mTimer % mNumAnimSprites);
+  if(mLaser)
+    mSpriteIdx = mBaseSprite + (mTimer / LASER_ANIM) % 4;
+  else
+    mSpriteIdx = mBaseSprite + (mTimer % mNumAnimSprites);
   
   if(yDirection == DOWN && blockedd)
     setWaitStatus();
@@ -212,6 +253,7 @@ void AutoShot::flying()
 void AutoShot::process()
 {
     mTimer++;
+    mSinceShot++;   // Paso K5-3
     
     (this->*processState)();
 }

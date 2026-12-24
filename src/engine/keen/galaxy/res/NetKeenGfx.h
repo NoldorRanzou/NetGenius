@@ -28,7 +28,8 @@ enum NetKeenSprite
     NK_SPR_RAPID  = NK_SPR_TRIPLE + 2,
     NK_SPR_SHIELD = NK_SPR_RAPID + 2,
     NK_SPR_DOUBLE = NK_SPR_SHIELD + 2,
-    NK_SPR_COUNT  = NK_SPR_DOUBLE + 2
+    NK_SPR_LASER  = NK_SPR_DOUBLE + 2,   // Paso K5-3: shot of the turrets: 4 flying, 2 when it hits
+    NK_SPR_COUNT  = NK_SPR_LASER + 6
 };
 
 struct NetKeenPic
@@ -969,7 +970,115 @@ static const NetKeenPic gNetKeenPics[NK_SPR_COUNT] =
       "0444444004400440"
       ".000000..00..00."
       "................"
-      "................" }
+      "................" },
+    // Paso K5-3: shot of the turrets, picture 1 (NetKeen sprite 737)
+    { "NK_LASER1", 16, 16, 0, 0, 80, 80, 160, 160,
+      "........5......."
+      ".......5D......."
+      "......5DDD......"
+      "...D..5DFD..D..."
+      "....DDDDFDDD...."
+      "....5DDFFFD5...."
+      "..5DDDFFFFDDDD5."
+      "5DDDFFFFFFFFFFFD"
+      ".55D5DDFFFFFFDD5"
+      "...5DDDFFFDDDD5."
+      "..DDDDDDFDD5D5.."
+      ".....DDDFDDD5..."
+      ".....DDDFDD5.D.."
+      "....D..DDDD5...."
+      ".......5DD5....."
+      "........55......" },
+    // Paso K5-3: shot of the turrets, picture 2 (NetKeen sprite 738)
+    { "NK_LASER2", 16, 16, 0, 0, 80, 80, 160, 160,
+      "........5......."
+      "........D5......"
+      ".......DDD..D..."
+      ".......5FD......"
+      "..D.F.DFFDD.D..."
+      "...D.FDFFFDD...."
+      "..DDDFFFFFDDD..."
+      "DFFFFFFFFFFDDDD5"
+      ".5DD5DDFFFFFFDD5"
+      "...5DDDFFFDDDD5."
+      "....DDFDFDF5D.D."
+      "...D..DDFDDD...."
+      "......DDF5DD...."
+      ".......DFD..D..."
+      ".......5D5......"
+      "........5......." },
+    // Paso K5-3: shot of the turrets, picture 3 (NetKeen sprite 739)
+    { "NK_LASER3", 16, 16, 0, 0, 80, 80, 160, 160,
+      "........5......."
+      "....D...F5......"
+      ".....D.DFD......"
+      ".....FD5FD..D..."
+      "...D.DFDFDDD...."
+      "....D5FFFFDF...."
+      "...5DDFFFFFDD..."
+      "5DDFFFFFFFFDDDD5"
+      ".55D5DDFFFFFFFFF"
+      "...5DDFFFFDDDDD."
+      "....DDFDFDDFD..."
+      ".....FDDFDDD...."
+      ".....D5DF5DD...."
+      "....5..5D5..D..."
+      ".......5D5......"
+      "........5......." },
+    // Paso K5-3: shot of the turrets, picture 4 (NetKeen sprite 740)
+    { "NK_LASER4", 16, 16, 0, 0, 80, 80, 160, 160,
+      "........5......."
+      "........F5......"
+      ".......DFD......"
+      "....D.D5FD..DF.."
+      "...D.FDDFDDDF..."
+      "....D5FFFFDF...."
+      "...5DFDFFDFFD..."
+      "5DFFFFFFFFFDDD5."
+      ".55D5DDFFFFFFDD5"
+      "...5DDDFFFDDDD5."
+      "....D.DDFDDFD..."
+      "...D..DDFDD..D.."
+      "......5DFDD....."
+      ".......DFD......"
+      ".......5FD......"
+      "........D......." },
+    // Paso K5-3: shot of the turrets, picture 5 (NetKeen sprite 741)
+    { "NK_LASER5", 16, 16, 0, 0, 80, 80, 160, 160,
+      ".....55........."
+      "..D..DFD......DF"
+      "...D.DFD..5.5DFD"
+      ".....5DFD.D5DFD."
+      ".DD..5DFDDDDFD.."
+      "DFFDDDDFFDFFD5.."
+      ".DFFFDDFFFFFD..D"
+      "..5DFFFFFFFDDD.."
+      "...5DDFFFFFFFFDD"
+      "..DDDDDFFFFDDD.."
+      "....5DFFDFFFD..."
+      "..D.5DFDDDFFDD.."
+      ".D.5DFDDDDDFFDD."
+      "...DFD5.D5DDFD.."
+      "...5D......5DFD."
+      ".............D.." },
+    // Paso K5-3: shot of the turrets, picture 6 (NetKeen sprite 742)
+    { "NK_LASER6", 16, 16, 0, 0, 80, 80, 160, 160,
+      "....DFD.....D.D."
+      "..D.DDFD...D.DDF"
+      ".....DFD....5DFD"
+      "DD...5DFD..DDFD."
+      "FDD....D....FD.."
+      "DFF.D.D.D...D.DD"
+      ".DFF..D....D...."
+      "...DF........DDD"
+      "..D.D.D....DFFFF"
+      ".D.D.DD..D...DDD"
+      "................"
+      "......D...F..D.."
+      "....DF....DFF..D"
+      ".D.FFD...D.DFFD."
+      "..FFF.....D5DFF."
+      ".DFF.D....D.DDF." }
 };
 
 // Paints the pictures on the empty sprites that start at "base"

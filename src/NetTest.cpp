@@ -85,6 +85,10 @@ static int16_t gEnemySprite[NET_MAX_ENEMIES] = {0};
 static uint8_t gEnemyFlags[NET_MAX_ENEMIES] = {0};  // bit 0 = exists, bit 1 = dead
 static int gEnemyCount = 0;
 static int gEnemyLevel = -1;
+
+// Paso K5-5: Client: sounds of the level (monsters, turrets, shots of others) that the server told us about
+struct WorldSound { int level, snd, owner, x, y; Uint32 time; };
+static std::vector<WorldSound> gWorldSounds;
 static uint8_t gInvBuf[8 * 256] = {0};  // Inventories received from the server
 static int gInvSize = 0;                // Size of one inventory
 static int gInvCount = 0;               // How many players
@@ -1702,7 +1706,7 @@ std::string NetTest_CleanTyped(const std::string& raw)
 }
 
 // Checks one host's "mailbox" for network events. Never blocks.
-static const uint16_t NET_PROTOCOL_VERSION = 7;  // (6 = Paso K4-75b) Step 92: raise this number every time the network code changes (Paso 413: file transfer)
+static const uint16_t NET_PROTOCOL_VERSION = 8;  // (6 = Paso K4-75b, 8 = Paso K5-5) Step 92: raise this number every time the network code changes (Paso 413: file transfer)
 
 // Step 94: adds one game file to a fingerprint (a missing file simply does not count)
 static uint32_t NetTest_FileCrc(const std::string& name, uint32_t crc)
@@ -3283,6 +3287,18 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                     gTileLevel = event.packet->data[1];
                     gTileSerial++;
                 }
+            }
+            else if (host == gClient && event.packet->dataLength == 13 && event.packet->data[0] == 's')
+            {
+                // Paso K5-5: sound packet: 's', level, sound, owner, x, y
+                const uint8_t* p = event.packet->data;
+                int16_t snd = 0;
+                int32_t x = 0, y = 0;
+                memcpy(&snd, p + 2, 2);
+                memcpy(&x, p + 5, 4);
+                memcpy(&y, p + 9, 4);
+                if (gWorldSounds.size() < 64)   // Safety
+                    gWorldSounds.push_back({ p[1], snd, (int8_t)p[4], x, y, SDL_GetTicks() });
             }
                         else if (event.packet->dataLength >= 3 && event.packet->data[0] == 'E')
             {
@@ -5182,6 +5198,45 @@ void NetTest_SendEnemies(int level, const int* xs, const int* ys,
     }
     ENetPacket* packet = enet_packet_create(buf, 3 + count * 11, 0);
     enet_host_broadcast(gServer, 0, packet);
+}
+
+// Paso K5-5: Server: something of the level made a sound: tell the clients.
+// owner = the player who fired that shot (-1 = nobody)
+void NetTest_SendWorldSound(int level, int snd, int owner, int x, int y)
+{
+    if (gServer == nullptr || gServer->connectedPeers == 0)
+        return;
+
+    uint8_t buf[13];
+    const int16_t s = (int16_t)snd;
+    const int32_t px = x, py = y;
+    buf[0] = 's';
+    buf[1] = (uint8_t)level;
+    memcpy(buf + 2, &s, 2);
+    buf[4] = (uint8_t)(int8_t)owner;
+    memcpy(buf + 5, &px, 4);
+    memcpy(buf + 9, &py, 4);
+    // A sound that arrives late is useless, so it is never sent again
+    ENetPacket* packet = enet_packet_create(buf, sizeof(buf), ENET_PACKET_FLAG_UNSEQUENCED);
+    enet_host_broadcast(gServer, 0, packet);
+}
+
+// Paso K5-5: Client: takes the next sound of our level. False = there are no more
+bool NetTest_NextWorldSound(int myLevel, int& snd, int& owner, int& x, int& y)
+{
+    while (!gWorldSounds.empty())
+    {
+        const WorldSound ws = gWorldSounds.front();
+        gWorldSounds.erase(gWorldSounds.begin());
+        if (ws.level != myLevel || SDL_GetTicks() - ws.time > 300)
+            continue;   // other level, or too old (we were in a menu)
+        snd = ws.snd;
+        owner = ws.owner;
+        x = ws.x;
+        y = ws.y;
+        return true;
+    }
+    return false;
 }
 
 // Client: how many enemies the server sent for our level (0 if other level).
