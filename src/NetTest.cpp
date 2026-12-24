@@ -291,12 +291,16 @@ void NetTest_Shutdown()
 
 // Port used by server and client (can be changed with "-port")
 static uint16_t gNetPort = 7777;
+static bool gPortFromArg = false;  // true = "-port" was given: it wins over server.cfg
 
 // Changes the port. Only accepts valid numbers (1 to 65535).
 void NetTest_SetPort(int port)
 {
     if (port >= 1 && port <= 65535)
+    {
         gNetPort = (uint16_t)port;
+        gPortFromArg = true;
+    }
 }
 // Sets the ping limit ("-maxping"). 0 = no limit. Minimum 50 for safety.
 void NetTest_SetMaxPing(int ms)
@@ -489,7 +493,10 @@ static void NetTest_LoadServerConfig()
             c = (char)tolower((unsigned char)c);
         const int number = std::atoi(value.c_str());
         if (name == "port" && number > 0)
-            gNetPort = (uint16_t)number;
+        {
+            if (!gPortFromArg)
+                gNetPort = (uint16_t)number;
+        }
         else if (name == "maxping")   NetTest_SetMaxPing(number);
         else if (name == "maxspec")   NetTest_SetMaxSpectators(number);
         else if (name == "specchat")  NetTest_SetSpecChat(number);
