@@ -88,6 +88,7 @@ static bool sSwitchFromNet = false;
 // (two keys together = diagonal). Only the picture on this PC changes: Keen and the network notice nothing.
 bool Chat_IsTyping();           // lives in CInput.cpp
 bool NetTest_IsSpectator();     // lives in NetTest.cpp
+bool NetTest_IsOffline();       // Paso CAM2: lives in NetTest.cpp
 static int sLookX = 0, sLookY = 0;   // how far the view is from Keen right now
 static bool LookKey(int command)
 {
@@ -103,6 +104,9 @@ static int LookStep(int now, int target)
 // Moves the view of our own Keen a bit; any other Keen gets false
 static bool LookKeys_Process(int player, bool alive)
 {
+    // Paso CAM2: not in a local game: everybody shares one screen, so player 1 may not move it alone
+    if (NetTest_IsOffline())
+        return false;
     const int mySlot = (NetTest_GetServerLevel() >= 0) ? NetTest_GetMySlot() : 0;
     if (!DEATHMATCH || player != mySlot || NetTest_IsDedicated() || NetTest_IsSpectator())
         return false;
