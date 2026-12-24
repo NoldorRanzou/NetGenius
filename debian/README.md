@@ -39,6 +39,8 @@ Keen Dreams has no multiplayer.
 
 **To play over the internet, the host must open UDP port 7777** in the router and allow NetGenius in the Windows firewall. Players who only join do not need to open anything.
 
+**With a launcher:** [NukemNet](https://nukemnet.com/downloads) gives you a chat and a list of rooms, and starts the game for everyone. See [Play NetGenius with NukemNet](NUKEMNET.md). We recommend it for other retro games too.
+
 ## Default keys
 
 | Action | Key |
