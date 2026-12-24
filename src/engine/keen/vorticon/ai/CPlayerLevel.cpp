@@ -27,6 +27,8 @@ int NetTest_GetServerLevel();        // Paso K23-2: lives in NetTest.cpp (0 or m
 bool gNetKillNow = false;            // Paso K23-2: true only while the server's news of a death is being copied
 int NetTest_GetServerStartResult();  // Paso 116w: lives in NetTest.cpp (1 = we are the server)
 extern bool DEATHMATCH;  // Paso 500: lives in CPlayGameLevel.cpp
+extern int gDMLives;      // Paso HUD5: lives in CPlayGameLevel.cpp (0 = infinite lives)
+bool NetTest_IsOnline();  // Paso HUD5: lives in NetTest.cpp (false = everybody plays on this PC)
 extern Uint32 gDoubleUntil[8];  // Step D1: lives in CPlayerItems.cpp
 static int sDieStartY[8] = {0};      // Paso 116w: height where each Keen died
 
@@ -201,8 +203,13 @@ void CPlayer::kill(const bool force,
 		inventory.lives--;
 		SelectFrame();
 
-        mpCamera->forbidLead(getPlayerIdx());
-        mpCamera->cycleCamlead();
+        // Paso HUD5: local Deathmatch: he comes back in a moment, so the camera waits for him (unless he is out of lives)
+        const bool comesBack = DEATHMATCH && !NetTest_IsOnline() && (gDMLives == 0 || inventory.lives > 0);
+        if (!comesBack)
+        {
+            mpCamera->forbidLead(getPlayerIdx());
+            mpCamera->cycleCamlead();
+        }
         playSound(GameSound::KEEN_DIE, SoundPlayMode::PLAY_NOW);
 
 		if(inventory.canlooseitem[0])	inventory.HasJoystick = false;

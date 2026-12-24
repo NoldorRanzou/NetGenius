@@ -5592,6 +5592,8 @@ int NetTest_GetPlayerTeam(int slot)
         return 0;
     if (slot == 0 && gClient == nullptr && !gDedicated)   // Paso K4-69b
         return gMyTeam;  // Host or local game: player 1 is you
+    if (gServer == nullptr && gClient == nullptr)   // Paso HUD4: everybody on this PC: one RED, one BLUE...
+        return (gMyTeam + slot) % 2;                // player 1 keeps the team chosen in the menu
     return gNetTeams[slot];
 }
 

@@ -1227,7 +1227,9 @@ void CPlayGameGalaxy::ponder(const float deltaT)
         if (NetTest_GetServerLevel() < 0)
         {
             statusPressed = !chatBusy && gInput.getPressedCommand(playerCount, IC_STATUS);   // normal game or server
-            anyPressed = gInput.getPressedAnyButtonCommand(playerCount) || statusPressed;   // Paso K4-30d: Return also closes it
+            // Paso HUD5: ask only while the status screen is open: asking "uses up" every key, and the camera key never worked
+            if (inv.showStatus())
+                anyPressed = gInput.getPressedAnyButtonCommand(playerCount) || statusPressed;   // Paso K4-30d: Return also closes it
         }
         else if (playerCount == NetTest_GetMySlot())
         {
