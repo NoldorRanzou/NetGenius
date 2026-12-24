@@ -35,6 +35,7 @@ bool gNetKeenPack = false;    // Paso K4-76a: this game folder has the blocks of
 
 #include <algorithm>
 #include <fstream>              // Paso K4-66b
+#include <array>                // Paso SKN2
 #include <mutex>                // Paso K23-4
 #include "NetKeenSkins.h"     // Paso K4-66a: the other characters of NetKeen
 
@@ -58,6 +59,28 @@ static int loadMySkin()
     return skin;
 }
 static int sMySkin = loadMySkin();
+
+// Paso SKN2: characters of the players 2 to 8 when everybody plays on this computer.
+// Chosen in PLAYER SETUP, LOCAL SKINS and kept in localskins.txt (7 numbers). Place 0 is not used: player 1 has sMySkin
+static std::array<int, 8> loadLocalSkins()
+{
+    std::array<int, 8> skins = {};
+    std::ifstream file("localskins.txt");
+    for (int i = 1; i < 8; i++)
+    {
+        int skin = 0;
+        if (!(file >> skin))
+            break;
+        skins[i] = (skin >= 0 && skin < NK_SKINS) ? skin : 0;
+    }
+    return skins;
+}
+static std::array<int, 8> sLocalSkins = loadLocalSkins();
+
+int NetKeen_GetLocalSkin(const int player)
+{
+    return (player >= 1 && player < 8) ? sLocalSkins[player] : 0;
+}
 extern bool DEATHMATCH;        // Paso K4-67c: lives in CPlayGameLevel.cpp
 extern bool gTeams;            // Paso K4-67d: the TEAMS option; lives in CPlayGameLevel.cpp
 int NetTest_GetPlayerTeam(int slot);   // Paso K4-67d: lives in NetTest.cpp (0 = RED, 1 = BLUE)
@@ -125,6 +148,17 @@ void NetKeen_SetMySkin(const int skin)
     if (file)
         file << skin << "\n";
     NetKeen_UpdateSkins();
+}
+
+// Paso SKN2: the menu calls this when we choose the character of player 2 to 8 (NetTest_Update puts it on that Keen)
+void NetKeen_SetLocalSkin(const int player, const int skin)
+{
+    if (player < 1 || player >= 8 || skin < 0 || skin >= NK_SKINS || skin == sLocalSkins[player])
+        return;
+    sLocalSkins[player] = skin;
+    std::ofstream file("localskins.txt");
+    for (int i = 1; file && i < 8; i++)
+        file << sLocalSkins[i] << "\n";
 }
 #include <cstring>
 #include <string>

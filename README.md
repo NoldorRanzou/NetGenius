@@ -56,7 +56,7 @@ Keen Dreams has no multiplayer.
 | Free camera (spectators) | F |
 | Menu | Esc |
 
-Change them in **Configure**, in the main menu. Nickname and skin are in **Player Setup**.
+Change them in **Configure**, in the main menu. Nickname and skin are in **Player Setup**. **Local Skins**, in the same menu, has the skins of players 2 to 8 for Deathmatch on one computer (Keen 4 to 6).
 
 ## Server settings
 
