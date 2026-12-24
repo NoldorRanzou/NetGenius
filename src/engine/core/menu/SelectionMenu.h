@@ -375,6 +375,14 @@ public:
             }
         }
 
+        // Paso K1-12: Keen 1-3: the blue ball takes 24 pixels on the left. Leave the same on the right, so the name is in the middle
+        const float ball = 24.0f;
+        if(mStyle == Style::VORTICON && RectDispCoordFloat.dim.x > 3.0f * ball)
+        {
+            const float width = RectDispCoordFloat.dim.x;
+            mTextWidget.setRect( GsRect<float>(0.0f, 0.0f, (width - 2.0f * ball) / (width - ball), 1.0f) );
+        }
+
         InputText::processRender(RectDispCoordFloat);
     }
 };
@@ -594,7 +602,9 @@ private:
     // Shows what you wrote, with a _ as cursor
     void showBuffer()
     {
-        mpInput->setText(mBuffer + "_");
+        // Paso K1-12: Keen 1-3: a space on the left weighs the same as the _, so the name does not move when you finish
+        const bool vorticon = gBehaviorEngine.getEpisode() <= 3;
+        mpInput->setText((vorticon ? " " : "") + mBuffer + "_");
     }
 
     // true only in the moment a key goes down (not while it stays down)
