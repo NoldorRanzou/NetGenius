@@ -1005,6 +1005,9 @@ void GalaxyEngine::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
     }
     else if( std::dynamic_pointer_cast<const LoadGameEvent>(evPtr) ) // If GamePlayMode is not running but loading is requested...
     {
+        // A saved game is never Deathmatch (the switch is on when the program starts)
+        DEATHMATCH = false;
+
         // Ensure the Sprite variations are correctly setup
         mSpriteVars.clear();
         for(int i=0 ; i<gBehaviorEngine.numPlayers() ; i++ )

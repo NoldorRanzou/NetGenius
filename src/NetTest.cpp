@@ -748,6 +748,13 @@ int NetTest_GetServerStartResult()
 {
     return gServerStartResult;
 }
+
+// true = this window hosts a game or is a client (saving and loading are off)
+bool NetTest_IsOnline()
+{
+    return gServer != nullptr || gClient != nullptr;
+}
+
 void NetTest_StopServer()
 {
     if (gServer != nullptr)

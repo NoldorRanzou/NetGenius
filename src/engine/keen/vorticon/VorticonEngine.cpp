@@ -58,6 +58,7 @@ void NetTest_MarkInGame();   // Paso K4-35d: lives in NetTest.cpp
 extern std::string gNetNotice;
 extern Uint32 gNetNoticeUntil;
 extern bool gNetBlockInput;
+extern bool DEATHMATCH;  // Lives in CPlayGameLevel.cpp: current game mode
 extern int FRAG_LIMIT;
 extern int gTimeLimitMin;
 extern bool gMonsters;  // Paso 126: lives in CVorticonMapLoader.cpp
@@ -837,6 +838,9 @@ void VorticonEngine::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
     }
     else if( std::dynamic_pointer_cast<const LoadGameEvent>(evPtr) )
     {
+        // A saved game is never Deathmatch (the switch is on when the program starts)
+        DEATHMATCH = false;
+
         std::unique_ptr<CPlayGameVorticon> pgVort(new CPlayGameVorticon());
         pgVort->init();
         pgVort->loadGame();
