@@ -56,7 +56,7 @@ Keen Dreams no tiene multijugador.
 | Cámara libre (espectadores) | F |
 | Menú | Esc |
 
-Se cambian en **Configure**, en el menú principal. El nombre y el personaje están en **Player Setup**. **Local Skins**, en el mismo menú, tiene los personajes de los jugadores 2 a 8 para Deathmatch en un solo computador (Keen 4 a 6). **UP/DOWN VIEW** elige si Arriba y Abajo también mueven la vista en Deathmatch. **35 FPS (DOS)** dibuja el juego a 35 cuadros por segundo, como NetKeen en DOS: solo cambia lo que ves tú, nunca la velocidad ni a los demás jugadores (Keen 4 a 6).
+Se cambian en **Configure**, en el menú principal. El nombre y el personaje están en **Player Setup**. **Local Skins**, en el mismo menú, tiene los personajes de los jugadores 2 a 8 para Deathmatch en un solo computador (Keen 4 a 6). **UP/DOWN VIEW** elige si Arriba y Abajo también mueven la vista en Deathmatch. **35 FPS (DOS)** (Keen 4 a 6) y **23 FPS (DOS)** (Keen 1 a 3) dibujan el juego con los mismos cuadros por segundo que el original en DOS: solo cambian lo que ves tú, nunca la velocidad ni a los demás jugadores.
 
 ## Opciones del servidor
 
