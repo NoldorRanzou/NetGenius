@@ -18,6 +18,7 @@
 #include "achievementmenu.h"
 #include "QuitMenu.h"
 #include "engine/core/CBehaviorEngine.h"
+#include "fileio/CSaveGameController.h"
 
 #include "widgets/Button.h"
 #include "engine/core/mode/Scene.h"
@@ -80,6 +81,9 @@ void MainMenu::createGameMenu( const bool openedGamePlay,
     if (isOnlineClient)
         button->enable(false);
         
+    // Online (host or client): the clients would not get the loaded map
+    const bool canSaveLoad = CSaveGameController::isAllowed();
+
     // Deathmatch running: saving or loading makes no sense
     const bool inDeathmatch = openedGamePlay && DEATHMATCH;
 
@@ -89,13 +93,13 @@ void MainMenu::createGameMenu( const bool openedGamePlay,
             mpMenuDialog->add( new GameButton( "Load",
                                                new OpenMenuEvent( new CLoadMenu(style) ),
                                                style ) );
-    loadButton->enable(!isOnlineClient && !inDeathmatch);
+    loadButton->enable(canSaveLoad && !inDeathmatch);
 
     auto saveButton =
             mpMenuDialog->add( new GameButton( "Save",
                                                new OpenMenuEvent( new CSaveMenu(style) ),
                                                style ) );
-    saveButton->enable(openedGamePlay && !isOnlineClient && !inDeathmatch);
+    saveButton->enable(openedGamePlay && canSaveLoad && !inDeathmatch);
 
     mpMenuDialog->add(new GameButton( "Configure",
                                              new OpenMenuEvent( new SettingsMenu(style, engineName) ),

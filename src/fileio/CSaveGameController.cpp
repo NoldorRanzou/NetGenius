@@ -26,6 +26,21 @@ void sgrle_decompressV1(FILE *fp, unsigned char *ptr, unsigned long nbytes);
 
 using namespace std;
 
+bool NetTest_IsOnline();   // Lives in NetTest.cpp: true = we host a game or we are a client
+extern bool DEATHMATCH;    // Lives in CPlayGameLevel.cpp: current game mode
+
+// Online: loading would leave the clients with another map, so saving and loading are off
+bool CSaveGameController::isAllowed()
+{
+    return !NetTest_IsOnline();
+}
+
+// Quicksave and quickload keys: only inside a game, and never in Deathmatch (like the menu)
+bool CSaveGameController::isQuickAllowed()
+{
+    return isAllowed() && !DEATHMATCH;
+}
+
 // Initialization Routines
 CSaveGameController::CSaveGameController()
 {
@@ -59,6 +74,9 @@ Uint32 CSaveGameController::getDataSize(std::ifstream &StateFile)
 
 bool CSaveGameController::hasQuickloadGame()
 {
+    if(!isQuickAllowed())
+        return false;
+
     const std::string saveXMLfile = "cksaveQuick.cx" + itoa(m_Episode);
     const auto stateXMLfilename = JoinPaths(m_savedir, saveXMLfile);
     const bool exists = IsFileAvailable(stateXMLfilename);
@@ -332,6 +350,9 @@ bool CSaveGameController::Fileexists( int SaveSlot )
 
 void CSaveGameController::prepareSaveGameQuick()
 {
+    if(!isQuickAllowed())
+        return;
+
     m_stateXMLfilename = m_savedir + "/cksaveQuick.cx"+itoa(m_Episode);
 
     m_statename = "Quicksave";
@@ -346,6 +367,9 @@ void CSaveGameController::prepareSaveGameQuick()
 // PlayGame instance will call save() and get the right data.
 void CSaveGameController::prepareSaveGame( int SaveSlot, const std::string &Name )
 {
+    if(!isAllowed())
+        return;
+
     m_statefilename =  m_savedir + "/cksave"+itoa(SaveSlot)+".ck"+itoa(m_Episode);
     m_stateXMLfilename = m_savedir + "/cksave"+itoa(SaveSlot)+".cx"+itoa(m_Episode);
 
@@ -362,6 +386,9 @@ void CSaveGameController::prepareSaveGame( int SaveSlot, const std::string &Name
 // PlayGame instance will call load() and get the right data.
 bool CSaveGameController::prepareLoadGame(const int SaveSlot)
 {
+    if(!isAllowed())
+        return false;
+
     const std::string savefile = "cksave" + itoa(SaveSlot) + ".ck"+itoa(m_Episode);
     m_statefilename = JoinPaths(m_savedir, savefile);
 
@@ -380,6 +407,9 @@ bool CSaveGameController::prepareLoadGame(const int SaveSlot)
 
 bool CSaveGameController::prepareLoadGameQuick()
 {
+    if(!isQuickAllowed())
+        return false;
+
     const std::string saveXMLfile = "cksaveQuick.cx"+itoa(m_Episode);
     m_stateXMLfilename = JoinPaths(m_savedir, saveXMLfile);
 

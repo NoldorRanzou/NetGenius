@@ -57,6 +57,8 @@ public:
 	void readData(char *buffer, Uint32 size, std::ifstream &StateFile);
 
 	bool Fileexists( int SaveSlot );
+    static bool isAllowed();        // false = online game: no saving, no loading
+    static bool isQuickAllowed();   // the same for the quicksave and quickload keys
     void prepareSaveGameQuick();
     void prepareSaveGame( int SaveSlot, const std::string &Name);
     bool prepareLoadGame(const int SaveSlot );

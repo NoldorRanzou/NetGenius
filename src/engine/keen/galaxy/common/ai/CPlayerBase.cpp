@@ -496,7 +496,8 @@ void CPlayerBase::processInput()
 
     //// Special Keyboard Input
     // Quicksave
-    if(gInput.getHoldedCommand(mPlayerCtrlNum, IC_QUICKSAVE) )
+    if(gInput.getHoldedCommand(mPlayerCtrlNum, IC_QUICKSAVE) &&
+       gSaveGameController.isQuickAllowed() )
     {
         gSaveGameController.prepareSaveGameQuick();
         galaxy::showMsg(0, "Quicksaving ...", nullptr, false, "SaveMsg.msg",
