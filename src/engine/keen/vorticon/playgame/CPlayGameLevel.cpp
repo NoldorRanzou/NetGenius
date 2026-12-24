@@ -159,24 +159,6 @@ void CPlayGameVorticon::processInLevel()
 			 m_Player[i].inventory.lives = gDMLives;  // Paso 137: everyone starts with the chosen lives
 			gRoundStart = 0;  // New level: the round clock starts again			
         }
-		// Paso 120: Deathmatch has no score items, ship parts or pogo
-		if (DEATHMATCH)
-		{
-			std::vector<CTileProperties> &tileProp = gBehaviorEngine.getTileProperties();
-			for (int y = 0; y < (int)mMap->m_height; y++)
-			{
-				for (int x = 0; x < (int)mMap->m_width; x++)
-				{
-					const Uint16 tile = mMap->at(x, y);
-					if (tile >= tileProp.size())
-						continue;  // Safety: unknown tile, leave it alone
-					const int b = tileProp[tile].behaviour;
-					// 6-10: points   11-14: ship parts   16: pogo
-					if (b == -1)  // Step F4-8: never true, so nothing is removed now (pogo gives bombs)
-						mMap->changeTile(x, y, tileProp[tile].chgtile);
-				}
-			}
-		}
 		RespawnItems_Clear();  // New level: no pending items
 		for (int j = 0; j < 8; j++)
 		  gWasActive[j] = NetTest_IsSlotActive(j);  // Players already here: no "joined" message
