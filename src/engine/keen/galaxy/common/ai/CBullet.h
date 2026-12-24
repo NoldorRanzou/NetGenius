@@ -106,8 +106,9 @@ public:
     int checkSolidD(int x1, int x2, int y2, const bool push_mode = false) override;
 
 private:
-    bool isInPoleHole();          // Paso K4-66a2
-    void centerOnTile(const int tileX);   // Paso K4-66a2
+    int findPoleHole(const int midX, const int tileY);   // Paso BMB1
+    int currentPoleHole();        // Paso BMB1
+    void moveBomb();              // Paso BMB1
     void explode();
     void showBlast(const int picture);   // draws one explosion picture around the centre
 

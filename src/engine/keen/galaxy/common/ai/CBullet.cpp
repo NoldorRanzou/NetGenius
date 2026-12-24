@@ -234,53 +234,87 @@ void CBomb::explode()
 // Paso K4-66a2: poles go through floors by a hole; the game marks that tile with a 17
 static const int POLE_HOLE = 17;
 
-// Puts the bomb in the middle of the hole, so its sides do not catch on the floor around it
-void CBomb::centerOnTile(const int tileX)
+// Paso BMB1: the column of the hole that the bomb can use in this row, or -1.
+// midX = the middle of the bomb. The drawing of a hole is wider than its tile,
+// so half a tile of the floor at each side counts too
+int CBomb::findPoleHole(const int midX, const int tileY)
 {
-    m_Pos.x = (tileX << CSF) + (1 << (CSF - 1)) - int(m_BBox.x1 + m_BBox.x2) / 2;
+    if (tileY < 0 || tileY >= int(mpMap->m_height))
+        return -1;
+
+    const auto &tiles = gBehaviorEngine.getTileProperties();
+    const int width = int(mpMap->m_width);
+    // Only bup: some maps also put the 17 in the bdown of the tiles above the edges of the hole, and those are just air
+    auto isHole = [&](const int tx)
+    {
+        return tx >= 0 && tx < width && tiles[mpMap->at(tx, tileY)].bup == POLE_HOLE;
+    };
+
+    const int tx = midX >> CSF;
+    if (isHole(tx))
+        return tx;
+
+    if (tx < 0 || tx >= width)
+        return -1;
+    const CTileProperties &tile = tiles[mpMap->at(tx, tileY)];
+    if (tile.bup == 0 && tile.bdown == 0)
+        return -1;   // it is not over the floor: nothing to help with
+
+    const int half = 1 << (CSF - 1);
+    if (isHole((midX - half) >> CSF))
+        return (midX - half) >> CSF;
+    if (isHole((midX + half) >> CSF))
+        return (midX + half) >> CSF;
+    return -1;
 }
 
 int CBomb::checkSolidU(int x1, int x2, int y1, const bool push_mode)
 {
-    const int tx = ((x1 + x2) / 2) >> CSF;
-    const int ty = (y1 - COLLISION_RES) >> CSF;
-    if (solid && tx >= 0 && ty >= 0 && tx < int(mpMap->m_width) && ty < int(mpMap->m_height) &&
-        gBehaviorEngine.getTileProperties()[mpMap->at(tx, ty)].bdown == POLE_HOLE)
-    {
-        centerOnTile(tx);
+    if (solid && findPoleHole((x1 + x2) / 2, (y1 - COLLISION_RES) >> CSF) >= 0)
         return 0;
-    }
     return CGalaxySpriteObject::checkSolidU(x1, x2, y1, push_mode);
 }
 
 int CBomb::checkSolidD(int x1, int x2, int y2, const bool push_mode)
 {
-    const int tx = ((x1 + x2) / 2) >> CSF;
-    const int ty = (y2 + COLLISION_RES) >> CSF;
-    if (solid && tx >= 0 && ty >= 0 && tx < int(mpMap->m_width) && ty < int(mpMap->m_height) &&
-        gBehaviorEngine.getTileProperties()[mpMap->at(tx, ty)].bup == POLE_HOLE)
-    {
-        centerOnTile(tx);
+    if (solid && findPoleHole((x1 + x2) / 2, (y2 + COLLISION_RES) >> CSF) >= 0)
         return 0;
-    }
     return CGalaxySpriteObject::checkSolidD(x1, x2, y2, push_mode);
 }
 
-// True while some part of the bomb is still inside the hole
-bool CBomb::isInPoleHole()
+// The column of the hole while some part of the bomb is still inside it, or -1
+int CBomb::currentPoleHole()
 {
-    const int tx = int(getXPosition() + (m_BBox.x1 + m_BBox.x2) / 2) >> CSF;
+    const int midX = int(getXPosition() + (m_BBox.x1 + m_BBox.x2) / 2);
     const int top = int(getYPosition() + m_BBox.y1) >> CSF;
     const int bottom = int(getYPosition() + m_BBox.y2) >> CSF;
-    if (tx < 0 || tx >= int(mpMap->m_width))
-        return false;
-    for (int ty = std::max(0, top); ty <= bottom && ty < int(mpMap->m_height); ty++)
+    for (int ty = top; ty <= bottom; ty++)
     {
-        const CTileProperties &tile = gBehaviorEngine.getTileProperties()[mpMap->at(tx, ty)];
-        if (tile.bup == POLE_HOLE || tile.bdown == POLE_HOLE)
-            return true;
+        const int hole = findPoleHole(midX, ty);
+        if (hole >= 0)
+            return hole;
     }
-    return false;
+    return -1;
+}
+
+// Paso BMB1: moves the bomb. Inside the hole of a pole it only goes up or down, sliding to the middle
+// so its sides do not catch on the floor around it; it keeps its side speed for later
+void CBomb::moveBomb()
+{
+    const int hole = currentPoleHole();
+    if (hole >= 0)
+    {
+        const int middle = (hole << CSF) + (1 << (CSF - 1)) - int(m_BBox.x1 + m_BBox.x2) / 2;
+        const int slide = 6 << STC;   // pixels per step: it is in the middle before it gets out below
+        m_Pos.x += std::clamp(middle - int(m_Pos.x), -slide, slide);
+        processMove(0, mVelY);
+        return;
+    }
+
+    // First up or down: if that puts it into a hole, it must not go on to the side
+    processMove(0, mVelY);
+    if (currentPoleHole() < 0)
+        processMove(mVelX, 0);
 }
 
 void CBomb::process()
@@ -304,8 +338,7 @@ void CBomb::process()
         mVelY = 140;
 
     blockedl = blockedr = blockedu = blockedd = false;
-    // Paso K4-66a2: inside the hole of a pole it only goes up or down; it keeps its side speed for later
-    processMove(isInPoleHole() ? 0 : mVelX, mVelY);
+    moveBomb();
 
     // Fell out of the map: just remove it
     if (getYPosition() > (int(mpMap->m_height) << CSF))
