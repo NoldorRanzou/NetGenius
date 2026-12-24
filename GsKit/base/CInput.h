@@ -215,6 +215,8 @@ public:
     bool getRawKeyCommand(int player, int command);
     // Paso PAD1: reads the gamepad for a player's command (false if the command uses the keyboard)
     bool getRawPadCommand(int player, int command);
+    // Paso OPT1: how far is the stick of this command pushed right now (0 to 100)? False if it is not a stick
+    bool getRawStickValue(int player, int command, int &value);
       // Network: ignore the local keyboard in the game for a short while (except Back)
     void blockLocalKeysForAWhile();
     bool getHoldedCommand(int player, int command);

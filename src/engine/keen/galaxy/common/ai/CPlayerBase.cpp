@@ -22,6 +22,8 @@ int NetTest_GetServerStartResult();  // Paso K4-33
 int NetTest_GetMySlot();             // Paso K4-33
 bool NetDM_IsShielded(int idx);      // Paso K4-48d2: lives in CMapPlayGalaxy.cpp
 bool Cheat_God(int p);               // Paso K4-44b: lives in NetTest.cpp
+bool Opt_TwoButtonFire(int p);   // Paso OPT1: lives in NetTest.cpp
+bool Opt_MyStick(int p, int command, bool negative, int &value);   // Paso OPT1
 // Paso K4-59b: Deathmatch: point items give health instead of points. False = not Deathmatch (give the points)
 #include "engine/keen/vorticon/ai/DMConfig.h"
 #include <algorithm>
@@ -400,6 +402,9 @@ void CPlayerBase::processInput()
                                    const int command,
                                    const int maxVal) -> int
     {
+        int myStick = 0;
+        if(Opt_MyStick(player, command, (maxVal<0), myStick))
+            return myStick;   // Paso OPT1: online
         if(!isAnalog || !gInput.isJoystickAssgmnt(player, command) )
             return maxVal;
 
@@ -467,7 +472,7 @@ void CPlayerBase::processInput()
     if( mPlaycontrol[PA_JUMP] > 50) mPlaycontrol[PA_JUMP] = 50;
 
     // Two button firing process
-    if(gInput.getTwoButtonFiring(mPlayerCtrlNum))
+    if(Opt_TwoButtonFire(mPlayerCtrlNum))
     {
         if(mPlaycontrol[PA_JUMP] && mPlaycontrol[PA_POGO])
         {

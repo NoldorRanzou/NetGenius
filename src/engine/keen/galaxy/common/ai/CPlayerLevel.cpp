@@ -90,6 +90,9 @@ bool Chat_IsTyping();           // lives in CInput.cpp
 bool NetTest_IsSpectator();     // lives in NetTest.cpp
 bool NetTest_IsOffline();       // Paso CAM2: lives in NetTest.cpp
 bool K4_GetUpDownView();        // Paso CAM3: lives in CMapPlayGalaxy.cpp
+bool Opt_AutoGun(int p);   // Paso OPT1: lives in NetTest.cpp
+bool Opt_ImpossiblePogo(int p);   // Paso OPT1: lives in NetTest.cpp
+bool Opt_SuperPogo(int p);   // Paso OPT1: lives in NetTest.cpp
 static int sLookX = 0, sLookY = 0;   // how far the view is from Keen right now
 static bool LookKey(int command)
 {
@@ -312,11 +315,11 @@ void CPlayerLevel::makeHimStand()
 int CPlayerLevel::evalVertPogoInertia()
 {
     // If Super Pogo is enabled
-    if( gInput.SuperPogo(mPlayerCtrlNum) )
+    if( Opt_SuperPogo(mPlayerCtrlNum) )
     {
         return POGO_START_INERTIA_IMPOSSIBLE_VERT;
     }
-    if( gInput.ImpossiblePogo(mPlayerCtrlNum) )
+    if( Opt_ImpossiblePogo(mPlayerCtrlNum) )
     {
         // Or if the player triggered the impossible pogo trick
         if(mActionState.jumpIsPressed && mActionState.pogoIsPressed)
@@ -2828,7 +2831,7 @@ void CPlayerLevel::processShootWhileStanding()
     else
     {
         // wait until player releases the button and get back to stand status
-        if( !mPlaycontrol[PA_FIRE] || gInput.AutoGun(mPlayerIdx) || HasRapidLaser(mPlayerIdx) )   // Paso K4-62a
+        if( !mPlaycontrol[PA_FIRE] || Opt_AutoGun(mPlayerIdx) || HasRapidLaser(mPlayerIdx) )   // Paso K4-62a
         {
             yDirection = 0;
             if(getActionNumber(A_KEEN_SHOOT_UP))
@@ -3261,7 +3264,7 @@ void CPlayerLevel::process()
     if(m_fire_recharge_time)
     {
         // Paso K4-62a: the rapid laser also shoots while FIRE is held, but waits twice as long as AutoGun
-        const auto autofire = gInput.AutoGun(mPlayerIdx) ||
+        const auto autofire = Opt_AutoGun(mPlayerIdx) ||
                               (HasRapidLaser(mPlayerIdx) && (++sRapidTick[mPlayerIdx] % 2) == 0);
         if(!mPlaycontrol[PA_FIRE] || autofire)
         {
