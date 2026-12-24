@@ -19,6 +19,8 @@
 
 #include <algorithm>
 
+bool NetTest_IsOffline();   // Paso OPT1: lives in NetTest.cpp
+
 static std::vector<std::string> defaultPresets =
 {
     "XInput",
@@ -145,17 +147,21 @@ mSelectedPlayer(selectedPlayer)
             mpMenuDialog->add( new Switch( "Analog Movement", style ) );
     mpAnalogSwitch->enable(gInput.isAnalog(mSelectedPlayer-1));
 
-    mpSuperPogoSwitch =
-            mpMenuDialog->add( new Switch( "Super Pogo", style ) );
-    mpSuperPogoSwitch->enable(gInput.SuperPogo(mSelectedPlayer-1));
+    // Paso OPT1: online these three are the same for everybody (see Opt_SuperPogo in NetTest.cpp): not shown
+    if(NetTest_IsOffline())
+    {
+        mpSuperPogoSwitch =
+                mpMenuDialog->add( new Switch( "Super Pogo", style ) );
+        mpSuperPogoSwitch->enable(gInput.SuperPogo(mSelectedPlayer-1));
 
-    mpImpPogoSwitch =
-            mpMenuDialog->add( new Switch( "Impossible Pogo", style ) );
-    mpImpPogoSwitch->enable(gInput.ImpossiblePogo(mSelectedPlayer-1));
+        mpImpPogoSwitch =
+                mpMenuDialog->add( new Switch( "Impossible Pogo", style ) );
+        mpImpPogoSwitch->enable(gInput.ImpossiblePogo(mSelectedPlayer-1));
 
-    mpAutoGunSwitch =
-            mpMenuDialog->add( new Switch( "Auto Gun", style ) );
-    mpAutoGunSwitch->enable(gInput.AutoGun(mSelectedPlayer-1));
+        mpAutoGunSwitch =
+                mpMenuDialog->add( new Switch( "Auto Gun", style ) );
+        mpAutoGunSwitch->enable(gInput.AutoGun(mSelectedPlayer-1));
+    }
 
 
     mpMenuDialog->add(
@@ -183,9 +189,9 @@ void CControlsettings::release()
 {
     gInput.setTwoButtonFiring(mSelectedPlayer-1, mpTwoButtonSwitch->isEnabled() );
     gInput.enableAnalog(mSelectedPlayer-1, mpAnalogSwitch->isEnabled() );
-    gInput.setSuperPogo(mSelectedPlayer-1, mpSuperPogoSwitch->isEnabled() );
-    gInput.setImpossiblePogo(mSelectedPlayer-1, mpImpPogoSwitch->isEnabled() );
-    gInput.setAutoGun(mSelectedPlayer-1, mpAutoGunSwitch->isEnabled() );
+    if(mpSuperPogoSwitch) gInput.setSuperPogo(mSelectedPlayer-1, mpSuperPogoSwitch->isEnabled() );
+    if(mpImpPogoSwitch) gInput.setImpossiblePogo(mSelectedPlayer-1, mpImpPogoSwitch->isEnabled() );
+    if(mpAutoGunSwitch) gInput.setAutoGun(mSelectedPlayer-1, mpAutoGunSwitch->isEnabled() );
     gInput.saveControlconfig("");
 }
 

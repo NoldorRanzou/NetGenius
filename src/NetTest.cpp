@@ -173,6 +173,26 @@ static int NetTest_FirstClientSlot()
     return gDedicated ? 0 : 1;
 }
 
+// Paso OPT1: Client: is this key of ours held? With Two Button Fire on, jump + pogo together is "fire"
+static bool Opt_MyKey(int command)
+{
+    const bool held = gInput.getRawKeyCommand(0, command);
+    if (!gInput.getTwoButtonFiring(0) ||
+        (command != IC_JUMP && command != IC_POGO && command != IC_FIRE))
+        return held;
+
+    static bool sShot = false;   // he fired: no jump and no pogo until he releases both buttons
+    const bool jump = gInput.getRawKeyCommand(0, IC_JUMP);
+    const bool pogo = gInput.getRawKeyCommand(0, IC_POGO);
+    if (jump && pogo)
+        sShot = true;
+    else if (!jump && !pogo)
+        sShot = false;
+    if (command == IC_FIRE)
+        return held || (jump && pogo);
+    return held && !sShot;
+}
+
 // Paso 113a: dedicated: write one line, with date and time, at the end of server_log.txt
 static void NetTest_ServerLog(const std::string& text)
 {
@@ -4082,7 +4102,7 @@ static void NetTest_SendInput()
     uint16_t bits = 0;
     for (int i = 0; i < 8; i++)
     {
-        if (gInput.getRawKeyCommand(0, cmds[i]))
+        if (Opt_MyKey(cmds[i]))
             bits |= (1 << i);  // Turn on the "light" for this key
     }
     // Step K2: all 8 key bits are used, so the bomb key travels as UP+DOWN together
@@ -4965,6 +4985,39 @@ bool NetTest_IsOffline()
     return gServer == nullptr && gClient == nullptr;
 }
 
+// Paso OPT1: the options of Configure > Controls that change how Keen plays.
+// Local game: every player uses his own. Online: the same rules for everybody:
+// Super Pogo and Auto Gun are off, the Impossible Pogo trick is on.
+bool Opt_SuperPogo(int p)
+{
+    return NetTest_IsOffline() && gInput.SuperPogo(p);
+}
+bool Opt_ImpossiblePogo(int p)
+{
+    return !NetTest_IsOffline() || gInput.ImpossiblePogo(p);
+}
+bool Opt_AutoGun(int p)
+{
+    return NetTest_IsOffline() && gInput.AutoGun(p);
+}
+// Two Button Fire: the PC of a network player already turned jump + pogo into "fire" (see Opt_MyKey)
+bool Opt_TwoButtonFire(int p)
+{
+    if (gClient != nullptr || (gServer != nullptr && p >= NetTest_FirstClientSlot()))
+        return false;
+    return gInput.getTwoButtonFiring(p);
+}
+// Analog Movement as a client: our Keen has the number of the server, but the stick is the one of player 1
+bool Opt_MyStick(int p, int command, bool negative, int &value)
+{
+    if (gClient == nullptr || p != gMySlot || !gInput.isAnalog(0) ||
+        !gInput.getRawStickValue(0, command, value))
+        return false;
+    if (negative)
+        value = -value;
+    return true;
+}
+
 // Call this every frame: checks both server and client.
 void NetTest_Update()
 {
@@ -5025,7 +5078,7 @@ void NetTest_PredictMyKeen()
     const bool typing = Chat_IsTyping();
     for (int i = 0; i < 8; i++)
         gInput.setRemoteCommand(gMySlot, cmds[i],
-                                !typing && gInput.getRawKeyCommand(0, cmds[i]));
+                                !typing && Opt_MyKey(cmds[i]));
  // Paso K4-60c2: Keen 4: the bomb key too, so our own Keen plays the throwing animation right away
     if (gKeenFiles.exeFile.getEpisode() >= 4)
         gInput.setRemoteCommand(gMySlot, IC_BOMB,

@@ -2168,6 +2168,25 @@ bool CInput::getRawPadCommand(int player, int command)
         return false;
     return isPadCommandDown(mInputCommands[player][command]);
 }
+// Paso OPT1: like getJoyValue, but it asks the gamepad, so it also works while the network moves this player
+bool CInput::getRawStickValue(int player, int command, int &value)
+{
+    if (player < 0 || player >= NUM_INPUTS)
+        return false;
+    const auto &cmd = mInputCommands[player][command];
+    if (cmd.joyeventtype != (unsigned int)EType::JOYAXIS)
+        return false;
+    for (SDL_Joystick *joystick : mp_Joysticks)
+    {
+        const auto idx = mJoyIdToInputIdx.find(SDL_JoystickInstanceID(joystick));
+        if (idx == mJoyIdToInputIdx.end() || idx->second != cmd.which)
+            continue;
+        const int pushed = abs((SDL_JoystickGetAxis(joystick, cmd.joyaxis) * 101) >> 15);
+        value = (pushed > 100) ? 100 : pushed;
+        return true;
+    }
+    return false;
+}
 void CInput::blockLocalKeysForAWhile()
 {
     const Uint32 now = SDL_GetTicks();

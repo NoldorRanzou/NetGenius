@@ -19,6 +19,8 @@
 #include "graphics/GsGraphics.h"
 #include "engine/core/spritedefines.h"
 #include <stdlib.h>
+bool Opt_TwoButtonFire(int p);   // Paso OPT1: lives in NetTest.cpp
+bool Opt_MyStick(int p, int command, bool negative, int &value);   // Paso OPT1
 
 ///
 // Initialization Part
@@ -803,6 +805,9 @@ void CPlayer::ProcessInput()
                                    const int command,
                                    const int maxVal) -> int
     {
+        int myStick = 0;
+        if(Opt_MyStick(player, command, (maxVal<0), myStick))
+            return myStick;   // Paso OPT1: online
         if(!isAnalog || !gInput.isJoystickAssgmnt(player, command) )
             return maxVal;
 
@@ -876,7 +881,7 @@ void CPlayer::ProcessInput()
     if( playcontrol[PA_JUMP] > 50) playcontrol[PA_JUMP] = 50;
 
     // Two button firing process
-    if(gInput.getTwoButtonFiring(m_index))
+    if(Opt_TwoButtonFire(m_index))
     {
         if(playcontrol[PA_JUMP] && playcontrol[PA_POGO])
         {

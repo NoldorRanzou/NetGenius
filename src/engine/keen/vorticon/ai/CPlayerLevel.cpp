@@ -29,6 +29,9 @@ int NetTest_GetServerStartResult();  // Paso 116w: lives in NetTest.cpp (1 = we 
 extern bool DEATHMATCH;  // Paso 500: lives in CPlayGameLevel.cpp
 extern int gDMLives;      // Paso HUD5: lives in CPlayGameLevel.cpp (0 = infinite lives)
 bool NetTest_IsOnline();  // Paso HUD5: lives in NetTest.cpp (false = everybody plays on this PC)
+bool Opt_AutoGun(int p);   // Paso OPT1: lives in NetTest.cpp
+bool Opt_ImpossiblePogo(int p);   // Paso OPT1: lives in NetTest.cpp
+bool Opt_SuperPogo(int p);   // Paso OPT1: lives in NetTest.cpp
 extern Uint32 gDoubleUntil[8];  // Step D1: lives in CPlayerItems.cpp
 static int sDieStartY[8] = {0};      // Paso 116w: height where each Keen died
 
@@ -473,9 +476,9 @@ void CPlayer::JumpAndPogo()
 					// jump high if JUMP key down, else bounce low
 					if (playcontrol[PA_JUMP])
 					{
-						if( !gInput.SuperPogo(m_index) )
+						if( !Opt_SuperPogo(m_index) )
 						{  // normal high pogo jump
-							if( playcontrol[PA_JUMP] > 12 || !gInput.ImpossiblePogo(m_index) )
+							if( playcontrol[PA_JUMP] > 12 || !Opt_ImpossiblePogo(m_index) )
 							{
 								if(!pogofirsttime)
 								{
@@ -800,7 +803,7 @@ void CPlayer::raygun()
 		ppogostick = false;            // put away pogo stick if out
 		
 		// limit how quickly shots can be fired
-		if ( !plastfire || gInput.AutoGun(m_index) || rapid )  // Step R2: rapid = automatic fire
+		if ( !plastfire || Opt_AutoGun(m_index) || rapid )  // Step R2: rapid = automatic fire
 		{
 			if (pfireframetimer < PFIRE_LIMIT_SHOT_FREQ_FA) canRefire = true;
 			else canRefire = false;

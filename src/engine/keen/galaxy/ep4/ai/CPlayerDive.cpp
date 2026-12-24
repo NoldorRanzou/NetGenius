@@ -13,6 +13,7 @@
 // Paso K4-44h: cheats per player (NetTest.cpp)
 bool Cheat_God(int p);
 bool Cheat_Noclip(int p);
+bool Opt_AutoGun(int p);   // Paso OPT1: lives in NetTest.cpp
 
 namespace galaxy {
 
@@ -172,7 +173,7 @@ void CPlayerDive::processDiving()
 
         if(m_fire_recharge_time)
         {
-            const auto autofire = gInput.AutoGun(mPlayerIdx);
+            const auto autofire = Opt_AutoGun(mPlayerIdx);
             if(!mPlaycontrol[PA_FIRE] || autofire)
             {
                 m_fire_recharge_time--;
