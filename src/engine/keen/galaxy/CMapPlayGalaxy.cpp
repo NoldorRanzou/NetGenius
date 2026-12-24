@@ -69,6 +69,7 @@ void NetTest_SendTiles(int level, const uint8_t* data, int count);       // Paso
 int NetTest_GetTiles(int myLevel, const uint8_t*& data, int& serial);    // Paso K4-22
 bool NetTest_IsSlotActive(int slot);  // Paso K4-17g: lives in NetTest.cpp
 bool NetTest_IsDedicated();           // Paso K4-69b: lives in NetTest.cpp
+bool NetTest_IsOnline();              // Paso HUD3: lives in NetTest.cpp (false = everybody plays on this PC)
 // Paso K4-69b: number of the first Keen that belongs to a client.
 // Normal host: 1 (Keen 0 is the host). Dedicated server: 0 (nobody plays on the server).
 static int FirstRemoteKeen() { return NetTest_IsDedicated() ? 0 : 1; }
@@ -1237,7 +1238,7 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             sOk[i] = false;   // no position from this player, or dying: the server decides
             if (NetJoin_IsHidden(i))
                 sDMArrived[i] = false;   // Paso K4-54d: he left the game: he must arrive again
-            if (!sDMArrived[i] && !NetTest_GetClientPosition(i, cx, cy, cs, cd))
+            if (NetTest_IsOnline() && !sDMArrived[i] && !NetTest_GetClientPosition(i, cx, cy, cs, cd))   // Paso HUD3: on one PC nobody has to arrive (they could never be hurt)
                 NetDM_StartShield(i);   // Paso K4-48h2: still loading: keep the shield fresh until it arrives
             continue;
         }
