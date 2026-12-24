@@ -781,7 +781,8 @@ void CPlayerLevel::processLookingDown()
             }
         }
 
-        if( m_camera.mRelcam.y < MAX_SCROLL_VIEW )
+        // Paso CAM1: not in Deathmatch: there only the look keys move the view (like NetKeen with its look speed at zero)
+        if( !DEATHMATCH && m_camera.mRelcam.y < MAX_SCROLL_VIEW )
             m_camera.mRelcam.y += (2<<STC);
 
         return;
@@ -1662,7 +1663,7 @@ void CPlayerLevel::processLookingUp()
         return;
     }
 
-    if( m_camera.mRelcam.y > -MAX_SCROLL_VIEW )
+    if( !DEATHMATCH && m_camera.mRelcam.y > -MAX_SCROLL_VIEW )   // Paso CAM1
         m_camera.mRelcam.y -= (2<<STC);
 
     if( mPlaycontrol[PA_Y]<0 )
