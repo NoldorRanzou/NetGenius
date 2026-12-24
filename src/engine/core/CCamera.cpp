@@ -16,6 +16,8 @@
 #include "engine/core/spritedefines.h"
 #include "CBehaviorEngine.h"
 
+bool NetTest_IsOnline();   // Paso HUD5: lives in NetTest.cpp
+
 int CCamera::mCamlead = 0;
 bool CCamera::mCamLeadChange = false;
 std::array<bool, 8> CCamera::mDontUseThisLead;
@@ -135,7 +137,9 @@ void CCamera::process()
         // Cycle Cam Code
         if( !mp_AttachedObject->mIsDead )
         {
-            if(gInput.getPressedCommand(mCamlead, IC_CAMLEAD))
+            // Paso HUD5: Keen 4 to 6 online: everybody has his own screen, the camera stays with our Keen
+            const bool mayCycle = gBehaviorEngine.getEpisode() < 4 || !NetTest_IsOnline();
+            if(mayCycle && gInput.getPressedCommand(mCamlead, IC_CAMLEAD))
                 cycleCamlead();
         }
 

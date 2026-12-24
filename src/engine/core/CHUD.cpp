@@ -118,6 +118,163 @@ static void HUD_DrawItemIcon(const int picture, const int x, const int y)
         }
     }
 }
+
+// Paso HUD1: is everybody playing on this PC, on the same screen? (no server and no connection)
+bool NetTest_IsOnline();              // lives in NetTest.cpp
+bool NetKeen_HasCharacter(int slot);  // lives in CEGAGraphicsGalaxy.cpp
+static bool HUD_IsLocalGroup()
+{
+    return !NetTest_IsOnline() && gBehaviorEngine.numPlayers() > 1;
+}
+
+// Paso HUD1: CO-OP on one PC: every player's box, side by side, like the original game
+static bool HUD_ShowAllBoxes()
+{
+    return HUD_IsLocalGroup() && !DEATHMATCH;
+}
+
+// Paso HUD2: Deathmatch on one PC: a strip at the bottom with one cell per player
+static bool HUD_ShowStrip()
+{
+    return HUD_IsLocalGroup() && DEATHMATCH;
+}
+
+static int gStripCharges[8] = {0};  // Paso HUD2: shots and lives of each player; every HUD writes its own
+static int gStripLives[8] = {0};
+
+static const int STRIP_CELL_W = 40;   // 8 cells fill the 320 pixels of the game
+
+// Paso HUD2: small number (5x7 pixels per digit), the same in all the episodes
+static void HUD_DrawSmallNumber(SDL_Surface *scr, const int number, int x, const int y, const Uint32 color)
+{
+    static const char *digits[10] = {   // 7 rows of 5 pixels
+        "01110100011001110101110011000101110", "00100011000010000100001000010001110",
+        "01110100010000100110010001000011111", "01110100010000100110000011000101110",
+        "00010001100101010010111110001000010", "11111100001111000001000011000101110",
+        "01110100001111010001100011000101110", "11111000010001000100010000100001000",
+        "01110100011000101110100011000101110", "01110100011000101111000010000101110" };
+    for (const char c : itoa(std::min(99, std::max(0, number))))
+    {
+        for (int i = 0; i < 35; i++)
+        {
+            if (digits[c - '0'][i] != '1')
+                continue;
+            SDL_Rect dot;
+            dot.x = x + i % 5;  dot.y = y + i / 5;
+            dot.w = 1;          dot.h = 1;
+            SDL_FillRect(scr, &dot, color);
+        }
+        x += 6;
+    }
+}
+
+// Paso HUD2: draws the whole strip: face, shots, bombs, lives (if they are limited) and health bar
+static void HUD_DrawStrip()
+{
+    SDL_Surface *scr = gVideoDriver.getBlitSurface();
+    const bool galaxy = gBehaviorEngine.getEpisode() >= 4;
+    const bool showLives = gDMLives > 0;
+    const int n = std::min((int)gBehaviorEngine.numPlayers(), 8);
+    const int cellH = showLives ? 36 : 27;
+    const int left = (scr->w - n * STRIP_CELL_W) / 2;
+    const int top = scr->h - cellH;
+
+    auto color = [&](const int r, const int g, const int b) { return SDL_MapRGB(scr->format, r, g, b); };
+    auto fill = [&](const int x, const int y, const int w, const int h, const Uint32 c)
+    {
+        SDL_Rect r;
+        r.x = x;  r.y = y;  r.w = w;  r.h = h;
+        SDL_FillRect(scr, &r, c);
+    };
+    const Uint32 white = color(255, 255, 255);
+
+    SDL_Rect oldClip;
+    SDL_GetClipRect(scr, &oldClip);
+
+    for (int i = 0; i < n; i++)
+    {
+        const int x = left + i * STRIP_CELL_W;
+        const int hp = std::max(0, gHudHealth[i]);
+
+        // Frame and black inside. White frame = the camera follows this player
+        fill(x, top, STRIP_CELL_W, cellH, i == CCamera::getLead() ? white : color(85, 85, 85));
+        fill(x + 1, top + 1, STRIP_CELL_W - 2, cellH - 2, color(0, 0, 0));
+
+        // Face: the top of the player's own picture
+        int var = HUD_WantedVar(i);
+        if (galaxy && NetKeen_HasCharacter(i))
+            var = i;   // a NetKeen character already wears its team's colour
+        GsSprite &keen = gGraphics.getSprite(var, galaxy ? 23 : pMapDOWNFRAME);   // 23 = Keen looks at us (Keen 4, 5 and 6)
+        if (!keen.empty())
+        {
+            SDL_Rect face;
+            face.x = x + 2;  face.y = top + 3;
+            face.w = 16;     face.h = galaxy ? 16 : 11;
+            if (!galaxy)
+                face.y += 3;
+            SDL_SetClipRect(scr, &face);
+            keen.drawSprite(face.x + (16 - (int)keen.getWidth()) / 2, face.y,
+                            keen.getWidth(), keen.getHeight(), 255);
+            SDL_SetClipRect(scr, &oldClip);
+        }
+
+        // Shots
+        const int iconX = x + 19, numX = x + 27;
+        int y = top + 2;
+        if (!gBehaviorEngine.getPhysicsSettings().player.infiniteAmmo)
+        {
+            fill(iconX, y + 2, 7, 2, color(255, 85, 85));
+            fill(iconX, y + 4, 2, 3, color(170, 170, 170));
+            HUD_DrawSmallNumber(scr, gStripCharges[i], numX, y, white);
+        }
+
+        // Bombs
+        y += 9;
+        fill(iconX + 1, y + 1, 4, 6, color(85, 85, 255));
+        fill(iconX, y + 2, 6, 4, color(85, 85, 255));
+        fill(iconX + 5, y, 1, 1, color(255, 255, 85));
+        HUD_DrawSmallNumber(scr, gHudBombs[i], numX, y, white);
+
+        // Lives, only if they are limited: a heart
+        if (showLives)
+        {
+            y += 9;
+            const Uint32 red = color(255, 85, 85);
+            fill(iconX, y + 1, 2, 2, red);
+            fill(iconX + 3, y + 1, 2, 2, red);
+            fill(iconX, y + 2, 5, 2, red);
+            fill(iconX + 1, y + 4, 3, 1, red);
+            fill(iconX + 2, y + 5, 1, 1, red);
+            HUD_DrawSmallNumber(scr, gStripLives[i], numX, y, white);
+        }
+
+        // Health bar: green, yellow or red. At least 1 pixel while alive
+        const int barY = top + cellH - 6;
+        const int barMax = STRIP_CELL_W - 4;
+        fill(x + 2, barY, barMax, 4, color(60, 60, 60));
+        const int bar = (hp > 0) ? std::max(1, std::min(hp, 100) * barMax / 100) : 0;
+        if (bar > 0)
+            fill(x + 2, barY, bar, 4, hp > 60 ? color(85, 255, 85) : hp > 25 ? color(255, 255, 85) : color(255, 85, 85));
+
+        // Active effects: their icons over the cell, only while they last
+        if (hp > 0)
+        {
+            const int laser = galaxy ? (gK4LaserShots[i] > 0 ? gK4LaserType[i] : 0) : gHudLaser[i];
+            const bool twice = galaxy ? SDL_GetTicks() < gDoubleUntil[i] : gHudDouble[i];
+            const bool shield = galaxy ? NetDM_IsShielded(i) : gHudShield[i];
+            int effectX = x;
+            auto showIcon = [&](const int picture)
+            {
+                HUD_DrawItemIcon(picture, effectX, top - 17);
+                effectX += 12;
+            };
+            if (laser == 1) showIcon(NK_SPR_TRIPLE);
+            if (laser == 2) showIcon(NK_SPR_RAPID);
+            if (twice)      showIcon(NK_SPR_DOUBLE);
+            if (shield)     showIcon(NK_SPR_SHIELD);
+        }
+    }
+}
 const int EFFECT_TIME = 10;
 const int EFFECT_SPEED = 10;
 
@@ -335,7 +492,14 @@ void CHUD::renderGalaxy()
     gGraphics.drawDigits(getRightAlignedString(itoa(lives),2), 20, 20, hudBlitsfc );
 
     // NetGenius K4-21a: no red line under the helmet (each window only shows its own HUD), like Paso 140
-    
+    // Paso HUD1: with all the boxes on screen, it marks who the camera follows, like the original
+    if(HUD_ShowAllBoxes() && mId == CCamera::getLead())
+    {
+        SDL_Rect rect;
+        rect.x = 7;  rect.y = 29;
+        rect.w = 10; rect.h = 1;
+        SDL_FillRect(hudBlitsfc, &rect, SDL_MapRGB(hudBlitsfc->format, 255, 0, 0));
+    }
   }
 
   auto finalRenderRect = mRenderRect;     // Finally pull it a bit down if there are extra borders.
@@ -344,7 +508,10 @@ void CHUD::renderGalaxy()
   auto weak = GsWeakSurface(gVideoDriver.getBlitSurface());
 
   // NetGenius: only draw the HUD box of our own Keen (the one the camera follows)
-  if(mId == CCamera::getLead())
+  // Paso HUD1: CO-OP on one PC: all the boxes. Paso HUD2: Deathmatch on one PC: no box, the strip has it all
+  if(HUD_ShowAllBoxes())
+      finalRenderRect.pos.x += (mRenderRect.dim.x-2)*mId;
+  if(HUD_ShowAllBoxes() || (mId == CCamera::getLead() && !HUD_ShowStrip()))
   {
     mHUDBlit.blitTo(weak, finalRenderRect);
   }
@@ -390,7 +557,7 @@ void CHUD::renderGalaxy()
     }
 
     // Paso K4-59a + K4-60b: Deathmatch: our health and our bombs, just under the HUD box
-    if(DEATHMATCH && mId >= 0 && mId < 8 && !NetTest_IsSpectator())
+    if(DEATHMATCH && !HUD_ShowStrip() && mId >= 0 && mId < 8 && !NetTest_IsSpectator())
     {
         const std::string hp = "HP " + itoa(std::max(0, gHudHealth[mId]));
         const std::string bombs = itoa(gHudBombs[mId]);
@@ -409,7 +576,7 @@ void CHUD::renderGalaxy()
         Font.drawFont(weak, bombs, bombX + 16 + 3, textY, false);
     }
     // Paso K4-65a: Deathmatch: icons of the active effects, to the right of the HUD box
-    if(DEATHMATCH && gBehaviorEngine.getEpisode() >= 4 && mId >= 0 && mId < 8 &&
+    if(DEATHMATCH && !HUD_ShowStrip() && gBehaviorEngine.getEpisode() >= 4 && mId >= 0 && mId < 8 &&
        !NetTest_IsSpectator() && gHudHealth[mId] > 0)
     {
         const bool isClient = NetTest_GetServerLevel() >= 0;
@@ -607,6 +774,17 @@ void CHUD::renderVorticon()
         Font.drawFont(mHUDBlit, getRightAlignedString(itoa(score),8),8, 2, false );
 
      // Paso 140: no red line under the Keen (each window only shows its own HUD)
+    // Paso HUD1: with all the boxes on screen, it marks who the camera follows, like the original
+    if (HUD_ShowAllBoxes())
+    {
+        SDL_Rect rect;
+        rect.x = 2;  rect.y = 28;
+        rect.w = 10; rect.h = 2;
+        if (mId == CCamera::getLead())
+            mHUDBlit.fillRGBA(rect, 0xFF, 0x0, 0x0, 0xFF);
+        else
+            mHUDBlit.fillRGBA(rect, 0x0, 0x0, 0x0, 0x0);
+    }
 
     auto finalRenderRect = mRenderRect;     // Finally pull it a bit down if there are extra borders.
     finalRenderRect.pos.y += gVideoDriver.getVidConfig().mHorizBorders;
@@ -614,7 +792,11 @@ void CHUD::renderVorticon()
      GsWeakSurface blit(gVideoDriver.getBlitSurface());
 
     // Paso 55: only draw the HUD box of our own Keen (the one the camera follows)
-        if(mId == CCamera::getLead() && !NetTest_IsSpectator())  // Paso 179b: no box for spectators
+    // Paso HUD1: CO-OP on one PC: all the boxes. Paso HUD2: Deathmatch on one PC: no box, the strip has it all
+    if(HUD_ShowAllBoxes())
+        finalRenderRect.pos.x += (mRenderRect.dim.x-4)*mId;
+    if(HUD_ShowAllBoxes() ||
+       (mId == CCamera::getLead() && !HUD_ShowStrip() && !NetTest_IsSpectator()))  // Paso 179b: no box for spectators
     {
         mBackground.blitTo(blit, finalRenderRect);
         mHUDBlit.blitTo(blit, finalRenderRect);
@@ -905,6 +1087,16 @@ void CHUD::render()
     {
       renderGalaxy();
     }
+
+    // Paso HUD2: Deathmatch on one PC: the last HUD draws the strip, when all of them wrote their numbers
+    if(mId >= 0 && mId < 8)
+    {
+        gStripCharges[mId] = m_charges;
+        gStripLives[mId] = mLives;
+    }
+    if(HUD_ShowStrip() && mId == std::min((int)gBehaviorEngine.numPlayers(), 8) - 1 &&
+       !Input_IsScoreboardHeld() && !NetTest_IsMatchOver())   // the scoreboard needs that room
+        HUD_DrawStrip();
 }
 
 

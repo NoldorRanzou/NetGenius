@@ -69,6 +69,7 @@ void NetTest_SendTiles(int level, const uint8_t* data, int count);       // Paso
 int NetTest_GetTiles(int myLevel, const uint8_t*& data, int& serial);    // Paso K4-22
 bool NetTest_IsSlotActive(int slot);  // Paso K4-17g: lives in NetTest.cpp
 bool NetTest_IsDedicated();           // Paso K4-69b: lives in NetTest.cpp
+bool NetTest_IsOnline();              // Paso HUD3: lives in NetTest.cpp (false = everybody plays on this PC)
 // Paso K4-69b: number of the first Keen that belongs to a client.
 // Normal host: 1 (Keen 0 is the host). Dedicated server: 0 (nobody plays on the server).
 static int FirstRemoteKeen() { return NetTest_IsDedicated() ? 0 : 1; }
@@ -515,7 +516,8 @@ void CMapPlayGalaxy::revivePlayerAt(const int playerIdx, const GsVec2D<int> pos)
         player->setAction(0);
         player->m_camera.allowLead(playerIdx);
         // Paso K4-49j: Deathmatch: the host's Keen is back -> the host's camera follows him again
-        if (DEATHMATCH && playerIdx == 0 && NetTest_GetServerLevel() != mpMap->getLevel())
+        // Paso HUD5: not on one shared screen: there the camera key decides
+        if (DEATHMATCH && NetTest_IsOnline() && playerIdx == 0 && NetTest_GetServerLevel() != mpMap->getLevel())
             CCamera::resetCamLead();
         player->blockedd = 1;
         NetDM_StartShield(playerIdx);   // Paso K4-48d2
@@ -1069,14 +1071,16 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                 else
                 {
                     const auto curPlayerIdx = player->getSpriteVariantIdx();
-                    if(gInput.getPressedCommand(curPlayerIdx, IC_CAMLEAD))
+                    if(!(DEATHMATCH && mInventoryVec[curPlayerIdx].Item.m_lifes < 0) &&   // Paso HUD5: out of lives: he waits for the next round
+                       gInput.getPressedCommand(curPlayerIdx, IC_CAMLEAD))
                     {
                         gEventManager.add(new RevivePlayer(curPlayerIdx));
                     }
                     // Paso K4-17a: Server: a dead online player revives by holding jump (max 1 try per second)
                     else if (!netClient &&
                              (curPlayerIdx >= FirstRemoteKeen() ? NetTest_IsSlotActive(curPlayerIdx)          // Paso K4-17g: only real online players
-                                                : NetTest_GetServerStartResult() == 1) &&   // Paso K4-36a: and the host itself when online
+                                                : (NetTest_GetServerStartResult() == 1 ||   // Paso K4-36a: and the host itself when online
+                                                   (DEATHMATCH && !NetTest_IsOnline()))) &&   // Paso HUD5: and player 1 in a local Deathmatch
                              (gInput.getHoldedCommand(curPlayerIdx, IC_JUMP) ||
                               NetDM_AutoRespawnDue(curPlayerIdx)) &&   // Paso K4-49c: or 3 seconds passed
                              !(DEATHMATCH && mInventoryVec[curPlayerIdx].Item.m_lifes < 0))   // Paso K4-52b: out of lives: no more tries
@@ -1237,7 +1241,7 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             sOk[i] = false;   // no position from this player, or dying: the server decides
             if (NetJoin_IsHidden(i))
                 sDMArrived[i] = false;   // Paso K4-54d: he left the game: he must arrive again
-            if (!sDMArrived[i] && !NetTest_GetClientPosition(i, cx, cy, cs, cd))
+            if (NetTest_IsOnline() && !sDMArrived[i] && !NetTest_GetClientPosition(i, cx, cy, cs, cd))   // Paso HUD3: on one PC nobody has to arrive (they could never be hurt)
                 NetDM_StartShield(i);   // Paso K4-48h2: still loading: keep the shield fresh until it arrives
             continue;
         }

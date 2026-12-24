@@ -107,6 +107,7 @@ uint32_t NetTest_GetLevelsDone();                // Paso K4-46a: lives in NetTes
 void NetTest_RequestItemsCheat();                // Paso K4-44e: lives in NetTest.cpp
 bool NetTest_TakeItemsCheat(int p);              // Paso K4-44e: lives in NetTest.cpp
 bool NetTest_IsMatchOver();   // Paso K4-40b3: lives in NetTest.cpp
+bool NetTest_IsOnline();      // Paso HUD5: lives in NetTest.cpp (false = everybody plays on this PC)
 bool Input_TakePausePress();                     // Paso K4-39c: lives in CInput.cpp
 bool NetTest_IsClientInGame(int slot);           // Paso K4-28p
 void NetTest_Notice(const std::string& text);    // Paso K4-28p
@@ -1483,7 +1484,8 @@ void CPlayGameVorticon::_ponder(const float deltaT)
               {
                   int mySlot = NetTest_GetMySlot();
                   // Paso 123: the server's own Keen is player 1 (slot 0) in Deathmatch
-                  if (mySlot < 0 && (DEATHMATCH || NetTest_IsHosting()))  // Paso K4-45a: CO-OP server too
+                  // Paso HUD5: not in a local Deathmatch: there the camera key chooses whom to follow
+                  if (mySlot < 0 && ((DEATHMATCH && NetTest_IsOnline()) || NetTest_IsHosting()))  // Paso K4-45a: CO-OP server too
                       mySlot = 0;
                 // Paso 178: spectator: RIGHT/LEFT arrow = next/previous connected player
                   if (Net_WatchOnly())
@@ -1560,6 +1562,9 @@ void CPlayGameVorticon::_ponder(const float deltaT)
                       }
                     }
                  }   
+              // Paso HUD5: on one PC the camera itself reads the camera key; here we only copy whom it follows
+              if (!NetTest_IsOnline())
+                  mCamLead = CCamera::getLead();
               if(m_Player.size() > static_cast<unsigned int>(mCamLead) )
               {
                   if(m_Player[static_cast<unsigned int>(mCamLead)].pdie)
@@ -1876,7 +1881,8 @@ void CPlayGameVorticon::handleFKeys()
 
 
     // Cycle Cam Code
-    if( gInput.getPressedCommand(mCamLead, IC_CAMLEAD) )
+    // Paso HUD5: only online: on one PC this took the key away from the camera, and it worked every other time
+    if( NetTest_IsOnline() && gInput.getPressedCommand(mCamLead, IC_CAMLEAD) )
     {
         cycleCamLead();
     }

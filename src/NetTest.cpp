@@ -1227,6 +1227,38 @@ static int NetTest_FindPlayerByName(const std::string& who)
     return found;
 }
 
+// Paso 603a: Server: true if another player or spectator already uses this name.
+// mySlot / mySeat = who is asking, so nobody clashes with its own name (-1 = nobody)
+static bool NetTest_NameIsUsed(const std::string& name, int mySlot, int mySeat)
+{
+    for (int s = 0; s < 8; s++)
+        if (s != mySlot && gSlotUsed[s] && gNetNames[s] == name)
+            return true;
+    if (gServer == nullptr)
+        return false;
+    for (int p = 0; p < (int)gServer->peerCount && p < 12; p++)
+        if (p != mySeat && gServer->peers[p].state == ENET_PEER_STATE_CONNECTED &&
+            (int)(intptr_t)gServer->peers[p].data == NET_SPECTATOR_SLOT && gPeerNames[p] == name)
+            return true;
+    return false;
+}
+
+// Paso 603a: Server: no two equal names: the second PLAYER becomes PLAYER2, then PLAYER3...
+// Without this, a player could copy a name to be safe from "!vote kick"
+static std::string NetTest_UniqueName(const std::string& name, int mySlot, int mySeat)
+{
+    if (name.empty() || !NetTest_NameIsUsed(name, mySlot, mySeat))
+        return name;
+    for (int n = 2; n < 100; n++)  // Never more than 20 people here: a free number always exists
+    {
+        const std::string number = std::to_string(n);
+        const std::string tryName = name.substr(0, 12 - number.size()) + number;  // 12 letters at most
+        if (!NetTest_NameIsUsed(tryName, mySlot, mySeat))
+            return tryName;
+    }
+    return name;
+}
+
 // Paso 424a: true if this value is allowed for this setting (same limits as server.cfg and the menu)
 static bool NetTest_VoteValueOk(const std::string& name, const std::string& v)
 {
@@ -2745,7 +2777,7 @@ static void NetTest_SpectatorWantsToPlay(ENetPeer* peer)
     gCardPending[slot] = false;
     gNetTeams[slot] = 0;               // RED, can change it later
     gK4Skin[slot] = 0;                 // Paso K4-66c: it tells us its character in a moment
-    gNetNames[slot] = gPeerNames[seat].empty() ? "PLAYER" : gPeerNames[seat];
+    gNetNames[slot] = NetTest_UniqueName(gPeerNames[seat].empty() ? "PLAYER" : gPeerNames[seat], slot, (int)seat);  // Paso 603a
     peer->data = (void*)(intptr_t)slot;
     // Tell it its new player number: 'S', slot
     uint8_t slotMsg[2] = { 'S', (uint8_t)slot };
@@ -3385,6 +3417,7 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                     }
                     if (name.empty())
                         name = "SPECTATOR";
+                    name = NetTest_UniqueName(name, -1, (int)(event.peer - gServer->peers));   // Paso 603a
                     const std::string oldSpecName = gPeerNames[event.peer - gServer->peers];   // Paso K4-35e
                     gPeerNames[event.peer - gServer->peers] = name;
                     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Spectator is called " + name + "\n");
@@ -3404,6 +3437,7 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                         if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
                             name.push_back(c);
                     }
+                    name = NetTest_UniqueName(name, slot, -1);   // Paso 603a: no two equal names
                     const std::string oldName = gNetNames[slot];   // Paso K4-35a: to see if it is a new name
                     gNetNames[slot] = name;
                     // Paso 142: team letter at the end ("|B" = BLUE, anything else = RED)
@@ -4114,6 +4148,20 @@ static void NetTest_SendNames()
         if (!gNetNames[0].empty() && gNetNames[0] != newName)
             NetTest_ServerNotice(gNetNames[0] + " IS NOW " + newName);
         gNetNames[0] = newName;  // The host is always player 1 (Paso 111g: not if dedicated)
+        // Paso 603b: the host keeps its name: a player or spectator with the same one gets a number
+        for (int s = 1; s < 8; s++)
+            if (gSlotUsed[s] && !newName.empty() && gNetNames[s] == newName)
+            {
+                gNetNames[s] = NetTest_UniqueName(newName, s, -1);
+                NetTest_ServerNotice(newName + " IS NOW " + gNetNames[s]);
+            }
+        for (int p = 0; p < (int)gServer->peerCount && p < 12; p++)
+            if (gServer->peers[p].state == ENET_PEER_STATE_CONNECTED && !newName.empty() &&
+                (int)(intptr_t)gServer->peers[p].data == NET_SPECTATOR_SLOT && gPeerNames[p] == newName)
+            {
+                gPeerNames[p] = NetTest_UniqueName(newName, -1, p);
+                NetTest_ServerNotice(newName + " IS NOW " + gPeerNames[p]);
+            }
     }
 
     // 'L', then for each of the 8 players: how many letters, then the letters
@@ -5544,6 +5592,8 @@ int NetTest_GetPlayerTeam(int slot)
         return 0;
     if (slot == 0 && gClient == nullptr && !gDedicated)   // Paso K4-69b
         return gMyTeam;  // Host or local game: player 1 is you
+    if (gServer == nullptr && gClient == nullptr)   // Paso HUD4: everybody on this PC: one RED, one BLUE...
+        return (gMyTeam + slot) % 2;                // player 1 keeps the team chosen in the menu
     return gNetTeams[slot];
 }
 
