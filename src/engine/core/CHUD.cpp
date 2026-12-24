@@ -30,6 +30,8 @@ void NetTest_Notice(const std::string& text);  // Paso 209: lives in NetTest.cpp
 extern bool gTeams;                   // Paso 311: lives in CPlayGameLevel.cpp
 int NetTest_GetPlayerTeam(int slot);  // Paso 311: lives in NetTest.cpp
 bool NetTest_IsSpectator();  // Paso 179b: lives in NetTest.cpp
+bool Vort_HostIsOut();       // Paso LIV1: lives in CPlayGameVorticon.cpp
+static bool HUD_OnlyWatching() { return NetTest_IsSpectator() || Vort_HostIsOut(); }   // Paso LIV1: no box of its own
 int NetTest_GetSpectatorCount();  // Paso 180d: lives in NetTest.cpp
 bool NetTest_GetSpectator(int i, std::string& name, int& ping);  // Paso 180d: lives in NetTest.cpp
 bool NetTest_IsSlotActive(int slot);  // Paso 121: lives in NetTest.cpp
@@ -538,7 +540,7 @@ void CHUD::renderGalaxy()
 
     // Oldest on top, under the HUD box; long lines go on in rows of 39 letters
     int y = finalRenderRect.pos.y + mRenderRect.dim.y + 2;
-    if(DEATHMATCH && !NetTest_IsSpectator())
+    if(DEATHMATCH && !HUD_OnlyWatching())
         y += 18;   // Paso K4-60b: the chat starts under the health and the bombs
     for(int k = count - 1; k >= 0; k--)
     {
@@ -557,7 +559,7 @@ void CHUD::renderGalaxy()
     }
 
     // Paso K4-59a + K4-60b: Deathmatch: our health and our bombs, just under the HUD box
-    if(DEATHMATCH && !HUD_ShowStrip() && mId >= 0 && mId < 8 && !NetTest_IsSpectator())
+    if(DEATHMATCH && !HUD_ShowStrip() && mId >= 0 && mId < 8 && !HUD_OnlyWatching())
     {
         const std::string hp = "HP " + itoa(std::max(0, gHudHealth[mId]));
         const std::string bombs = itoa(gHudBombs[mId]);
@@ -577,7 +579,7 @@ void CHUD::renderGalaxy()
     }
     // Paso K4-65a: Deathmatch: icons of the active effects, to the right of the HUD box
     if(DEATHMATCH && !HUD_ShowStrip() && gBehaviorEngine.getEpisode() >= 4 && mId >= 0 && mId < 8 &&
-       !NetTest_IsSpectator() && gHudHealth[mId] > 0)
+       !HUD_OnlyWatching() && gHudHealth[mId] > 0)
     {
         const bool isClient = NetTest_GetServerLevel() >= 0;
         const bool shield = isClient ? (NetTest_GetPlayerFlags(mId) & 4) != 0 : NetDM_IsShielded(mId);
@@ -796,7 +798,7 @@ void CHUD::renderVorticon()
     if(HUD_ShowAllBoxes())
         finalRenderRect.pos.x += (mRenderRect.dim.x-4)*mId;
     if(HUD_ShowAllBoxes() ||
-       (mId == CCamera::getLead() && !HUD_ShowStrip() && !NetTest_IsSpectator()))  // Paso 179b: no box for spectators
+       (mId == CCamera::getLead() && !HUD_ShowStrip() && !HUD_OnlyWatching()))  // Paso 179b: no box for spectators
     {
         mBackground.blitTo(blit, finalRenderRect);
         mHUDBlit.blitTo(blit, finalRenderRect);

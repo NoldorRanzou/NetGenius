@@ -1491,10 +1491,10 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
         {
             const Uint8 *keys = SDL_GetKeyboardState(nullptr);
             static bool prevRight = false, prevLeft = false;
-            const bool right = keys[SDL_SCANCODE_RIGHT] != 0;
-            const bool left  = keys[SDL_SCANCODE_LEFT]  != 0;
-            const bool up    = keys[SDL_SCANCODE_UP]    != 0;
-            const bool down  = keys[SDL_SCANCODE_DOWN]  != 0;
+            const bool right = keys[SDL_SCANCODE_RIGHT] != 0 || gInput.getRawPadCommand(0, IC_RIGHT);
+            const bool left  = keys[SDL_SCANCODE_LEFT]  != 0 || gInput.getRawPadCommand(0, IC_LEFT);
+            const bool up    = keys[SDL_SCANCODE_UP]    != 0 || gInput.getRawPadCommand(0, IC_UP);
+            const bool down  = keys[SDL_SCANCODE_DOWN]  != 0 || gInput.getRawPadCommand(0, IC_DOWN);
             int step = 0;
             if (right && !prevRight) step = 1;    // only at the moment it is pressed
             if (left && !prevLeft)   step = -1;
@@ -1570,10 +1570,10 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
 
         const Uint8 *keys = SDL_GetKeyboardState(nullptr);
         static bool prevRight = false, prevLeft = false;
-        const bool right = keys[SDL_SCANCODE_RIGHT] != 0;
-        const bool left  = keys[SDL_SCANCODE_LEFT]  != 0;
-        const bool up    = keys[SDL_SCANCODE_UP]    != 0;
-        const bool down  = keys[SDL_SCANCODE_DOWN]  != 0;
+        const bool right = keys[SDL_SCANCODE_RIGHT] != 0 || gInput.getRawPadCommand(0, IC_RIGHT);
+        const bool left  = keys[SDL_SCANCODE_LEFT]  != 0 || gInput.getRawPadCommand(0, IC_LEFT);
+        const bool up    = keys[SDL_SCANCODE_UP]    != 0 || gInput.getRawPadCommand(0, IC_UP);
+        const bool down  = keys[SDL_SCANCODE_DOWN]  != 0 || gInput.getRawPadCommand(0, IC_DOWN);
         int step = 0;
         if (right && !prevRight) step = 1;    // only at the moment it is pressed
         if (left && !prevLeft)   step = -1;
@@ -2228,10 +2228,10 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
         {
             static bool prevRight = false, prevLeft = false;
             const Uint8 *keys = SDL_GetKeyboardState(nullptr);
-            const bool right = keys[SDL_SCANCODE_RIGHT] != 0;
-            const bool left  = keys[SDL_SCANCODE_LEFT]  != 0;
-            const bool up    = keys[SDL_SCANCODE_UP]    != 0;
-            const bool down  = keys[SDL_SCANCODE_DOWN]  != 0;
+            const bool right = keys[SDL_SCANCODE_RIGHT] != 0 || gInput.getRawPadCommand(0, IC_RIGHT);
+            const bool left  = keys[SDL_SCANCODE_LEFT]  != 0 || gInput.getRawPadCommand(0, IC_LEFT);
+            const bool up    = keys[SDL_SCANCODE_UP]    != 0 || gInput.getRawPadCommand(0, IC_UP);
+            const bool down  = keys[SDL_SCANCODE_DOWN]  != 0 || gInput.getRawPadCommand(0, IC_DOWN);
             int step = 0;
             if (right && !prevRight) step = 1;    // only at the moment it is pressed
             if (left && !prevLeft)   step = -1;
@@ -2422,10 +2422,10 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                     // free camera key (Controls > Misc) = free camera moved with the 4 arrows
                     const Uint8 *keys = SDL_GetKeyboardState(nullptr);
                     static bool prevRight = false, prevLeft = false;
-                    const bool right = keys[SDL_SCANCODE_RIGHT] != 0;
-                    const bool left  = keys[SDL_SCANCODE_LEFT]  != 0;
-                    const bool up    = keys[SDL_SCANCODE_UP]    != 0;
-                    const bool down  = keys[SDL_SCANCODE_DOWN]  != 0;
+                    const bool right = keys[SDL_SCANCODE_RIGHT] != 0 || gInput.getRawPadCommand(0, IC_RIGHT);
+                    const bool left  = keys[SDL_SCANCODE_LEFT]  != 0 || gInput.getRawPadCommand(0, IC_LEFT);
+                    const bool up    = keys[SDL_SCANCODE_UP]    != 0 || gInput.getRawPadCommand(0, IC_UP);
+                    const bool down  = keys[SDL_SCANCODE_DOWN]  != 0 || gInput.getRawPadCommand(0, IC_DOWN);
                     int step = 0;
                     if (right && !prevRight) step = 1;    // only at the moment it is pressed
                     if (left && !prevLeft)   step = -1;

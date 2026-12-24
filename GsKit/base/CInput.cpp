@@ -6,6 +6,8 @@
  */
 
 #include <SDL.h>
+#include <algorithm>
+#include <iterator>
 
 #include "InputEvents.h"
 #include "CInput.h"
@@ -39,10 +41,13 @@ static bool gChatTeamMode = false;  // Paso 218: true = only my team will read i
 bool Chat_IsTeamMode() { return gChatTeamMode; }
 bool Chat_IsTyping();                    // Paso 181c
 static bool gScoreboardHeld = false;     // Paso TAB3b: the scoreboard key is being held
+static bool gPadScoreboardHeld = false;  // Paso PAD1: the same with a gamepad button
+static bool gPadWasDown[MAX_COMMANDS] = {false};   // Paso PAD1: gamepad buttons of player 1 in the last cycle
+static bool gPadPressed[MAX_COMMANDS] = {false};   // Paso PAD1: buttons that just went down (only while the network moves player 1)
 bool NetTest_IsMatchOver();              // Paso K4-48f3: lives in NetTest.cpp
 bool Input_IsScoreboardHeld()            // Paso TAB3b: true while the key is held
 {
-    return gScoreboardHeld && !NetTest_IsMatchOver();   // Paso K4-48f3: not over the final scores
+    return (gScoreboardHeld || gPadScoreboardHeld) && !NetTest_IsMatchOver();   // Paso K4-48f3: not over the final scores
 }
 static bool gJoinWatchPressed = false;   // Paso 182b: the "Join/Watch" key was pressed
 bool Input_TakeJoinWatchPress()          // Paso 182b: true once per press
@@ -642,6 +647,22 @@ void CInput::render()
 
 }
 
+// Paso PAD1: the triggers (LT, RT) of an XInput gamepad are axes that rest at the very bottom, not in the middle
+static bool isTriggerAxis(SDL_Joystick *joystick, const int axis)
+{
+    Sint16 rest = 0;
+    return joystick && SDL_JoystickGetAxisInitialState(joystick, axis, &rest) && rest < -16384;
+}
+
+// Paso PAD1: is this axis pushed to the side "wanted"? A trigger only has one side: pressed
+static bool isAxisActive(SDL_Joystick *joystick, const int axis, const int value,
+                         const int wanted, const int deadzone)
+{
+    if (isTriggerAxis(joystick, axis))
+        return value > deadzone;
+    return (value > deadzone && wanted > 0) || (value < -deadzone && wanted < 0);
+}
+
 static std::string getEventNameOneCmd(const stInputCommand cmd)
 {
     std::string buf;
@@ -819,6 +840,11 @@ void CInput::readNewEvent()
 
             case SDL_JOYAXISMOTION:
 
+            // Paso PAD1: a trigger at rest is at the bottom: wait until it is really pressed
+            if( isTriggerAxis(SDL_JoystickFromInstanceID(Event.jaxis.which), Event.jaxis.axis) &&
+                Event.jaxis.value < 2*m_joydeadzone )
+                break;
+
             // Deadzone check. Double, because being a
             // new event to be read it should make better to configure
             if( (Event.jaxis.value > 2*m_joydeadzone ) ||
@@ -837,6 +863,8 @@ void CInput::readNewEvent()
             break;
 
             case SDL_JOYHATMOTION:
+                if(Event.jhat.value == SDL_HAT_CENTERED)
+                    break;   // Paso PAD1: the cross was released: this is not a direction
                 readInput.joyeventtype = (unsigned int)EType::JOYHAT;
                 readInput.joyhatval = Event.jhat.value;
                 readInput.which = mJoyIdToInputIdx[Event.jhat.which];
@@ -1038,6 +1066,8 @@ void CInput::pollEvents()
     if(remapper.mappingInput)
     {
         readNewEvent();
+        // Paso PAD1: the button being assigned must be released before it does something
+        std::fill(std::begin(gPadWasDown), std::end(gPadWasDown), true);
         SDL_SemPost( mpPollSem );
         return;
     }
@@ -1375,6 +1405,8 @@ void CInput::pollEvents()
     processMouse();
 #endif
 
+    processPadCommands();   // Paso PAD1
+
     for(unsigned int i = 0; i < KEYTABLE_SIZE; ++i)
         firsttime_immediate_keytable[i]
         = !last_immediate_keytable[i] && immediate_keytable[i];
@@ -1435,6 +1467,82 @@ void CInput::pollEvents()
     SDL_SemPost( mpPollSem );
 }
 
+// Paso PAD1: true while the network moves the game: then only "Back" works directly
+static bool isLocalBlocked(const int command)
+{
+    return SDL_GetTicks() < gBlockLocalUntil && command != IC_BACK;
+}
+
+// Paso PAD1: looks at the gamepad right now: is the button (or stick, or cross) of this command held?
+bool CInput::isPadCommandDown(const stInputCommand &cmd)
+{
+    for (SDL_Joystick *joystick : mp_Joysticks)
+    {
+        const auto idx = mJoyIdToInputIdx.find(SDL_JoystickInstanceID(joystick));
+        if (idx == mJoyIdToInputIdx.end() || idx->second != cmd.which)
+            continue;
+
+        if (cmd.joyeventtype == (unsigned int)EType::JOYBUTTON)
+            return SDL_JoystickGetButton(joystick, cmd.joybutton) != 0;
+        if (cmd.joyeventtype == (unsigned int)EType::JOYHAT)
+            return (SDL_JoystickGetHat(joystick, 0) & cmd.joyhatval) != 0;
+        if (cmd.joyeventtype == (unsigned int)EType::JOYAXIS)
+            return isAxisActive(joystick, cmd.joyaxis, SDL_JoystickGetAxis(joystick, cmd.joyaxis),
+                                cmd.joyvalue, m_joydeadzone);
+    }
+    return false;
+}
+
+// Paso PAD1: every cycle: the keys that the keyboard code handles apart, now for the gamepad of player 1
+void CInput::processPadCommands()
+{
+    bool pressed[MAX_COMMANDS];
+    for (int c = 0; c < MAX_COMMANDS; c++)
+    {
+        const bool down = isPadCommandDown(mInputCommands[0][c]);
+        pressed[c] = down && !gPadWasDown[c];
+        gPadWasDown[c] = down;
+        // While the network moves player 1, the buttons do not reach the menus: they are kept here for them
+        gPadPressed[c] = pressed[c] && gRemoteControlled[0];
+    }
+
+    gPadScoreboardHeld = !gChatTyping && gPadWasDown[IC_SCOREBOARD];
+    if (gChatTyping)
+        return;
+
+    if (pressed[IC_FREECAM])
+        gFreeCamPressed = true;
+    if (pressed[IC_JOINWATCH])
+        gJoinWatchPressed = true;
+    if ((pressed[IC_CHAT] || pressed[IC_TEAMCHAT])
+        && NetTest_GetPlayerPing(0) >= 0
+        && SDL_GetTicks() - gChatGameSeenAt < 200)   // only online and while playing, like the keyboard
+    {
+        openChat(!pressed[IC_CHAT]);
+        gChatSkipNextT = false;   // no letter was typed to open it
+    }
+}
+
+// Opens the line to write a message (teamKey = it was opened with the key of the team chat)
+void CInput::openChat(const bool teamKey)
+{
+    gChatTyping = true;
+    gChatTypingText.clear();   // Paso 206: start with an empty line
+    gScoreboardHeld = false;   // Paso TAB3b: close the scoreboard while typing
+    gPadScoreboardHeld = false;
+    gChatTeamMode = teamKey && (gTeams || NetTest_IsSpectator());  // Paso 218 + 196
+    SDL_StartTextInput();      // Paso 206: make sure Windows sends us the letters
+    // Release every local key so our Keen stops (remote players are not touched)
+    for (int p = 0; p < NUM_INPUTS; p++)
+    {
+        if (p < 8 && gRemoteControlled[p])
+            continue;
+        for (int c = 0; c < MAX_COMMANDS; c++)
+            mInputCommands[p][c].active = mInputCommands[p][c].firsttimeactive = false;
+    }
+    gLogging << "[CHAT] Typing opened" << CLogFile::endl;
+}
+
 /**
  * \brief	This will tell if any joystick axes haven been moved and if they triggered a command by doing so...
  */
@@ -1464,11 +1572,13 @@ void CInput::processJoystickAxis(void)
                 continue;
 
 
+            // Paso PAD1: network sync: the local gamepad does not move the game, like the keyboard
+            if (isLocalBlocked(int(&curInput - input.data())))
+                continue;
+
             // Also respect the Deadzone
-            if((Event.jaxis.value > m_joydeadzone &&
-                curInput.joyvalue > 0) ||
-               (Event.jaxis.value < -m_joydeadzone &&
-                curInput.joyvalue < 0))
+            if(isAxisActive(SDL_JoystickFromInstanceID(Event.jaxis.which), Event.jaxis.axis,
+                            Event.jaxis.value, curInput.joyvalue, m_joydeadzone))
             {
                 curInput.active = true;
                 curInput.joymotion = Event.jaxis.value;
@@ -1497,6 +1607,8 @@ void CInput::processJoystickHat()
             if( command.joyeventtype == (unsigned int)EType::JOYHAT &&
                 command.which ==  evWhich)
             {
+                if (isLocalBlocked(i))
+                    continue;   // Paso PAD1
                 command.active = false;
                 // Check if Joystick hats are configured for this event
                 if(
@@ -1534,6 +1646,8 @@ void CInput::processJoystickButton(int value)
                 if(evWhich == input.which &&
                    Event.jbutton.button == input.joybutton )
                 {
+                    if (isLocalBlocked(int(&input - inputs.data())))
+                        continue;   // Paso PAD1
                     input.active = value;
                 }
             }
@@ -1615,22 +1729,9 @@ bool CInput::processKeys(int keydown)
         && !SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_C]   // Paso K4-43c2: C held = the C+T+SPACE cheat, not the chat
         && SDL_GetTicks() - gChatGameSeenAt < 200)  // Paso 207: only while playing, never in a menu
     {
-        gChatTyping = true;
-        gChatTypingText.clear();   // Paso 206: start with an empty line
-        gScoreboardHeld = false;   // Paso TAB3b: close the scoreboard while typing
+        openChat(pressed == teamKey && pressed != chatKey);
         gChatSkipNextT = true;     // Paso 206: the T we just pressed is not part of the text
         gChatOpenKey = pressed;    // Paso 217-218
-        gChatTeamMode = (pressed == teamKey && pressed != chatKey && (gTeams || NetTest_IsSpectator()));  // Paso 218 + 196
-        SDL_StartTextInput();      // Paso 206: make sure Windows sends us the letters
-        // Release every local key so our Keen stops (remote players are not touched)
-        for (int p = 0; p < NUM_INPUTS; p++)
-        {
-            if (p < 8 && gRemoteControlled[p])
-                continue;
-            for (int c = 0; c < MAX_COMMANDS; c++)
-                mInputCommands[p][c].active = mInputCommands[p][c].firsttimeactive = false;
-        }
-        gLogging << "[CHAT] Typing opened" << CLogFile::endl;
         return false;
     }
 
@@ -2030,6 +2131,8 @@ bool CInput::getHoldedCommand(int command)
 bool CInput::isJoystickAssgmnt(const int player, const int command)
 {
     auto &input = mInputCommands[player];
+    if (player >= 0 && player < 8 && gRemoteControlled[player])
+        return false;   // Paso PAD1: the network only says "held", there is no half push of the stick
     return (input[command].joyeventtype == (unsigned int)EType::JOYAXIS);
 }
 
@@ -2054,10 +2157,16 @@ bool CInput::getRawKeyCommand(int player, int command)
 
     auto &input = mInputCommands[player][command];
     if (input.joyeventtype != (unsigned int)EType::KEYBOARD)
-        return false;  // Only keyboard for now
+        return isPadCommandDown(input);  // Paso PAD1: it was "only keyboard": online the gamepad did nothing
 
     const Uint8* keys = SDL_GetKeyboardState(nullptr);
     return keys[SDL_GetScancodeFromKey(input.keysym)] != 0;
+}
+bool CInput::getRawPadCommand(int player, int command)
+{
+    if (player < 0 || player >= NUM_INPUTS)
+        return false;
+    return isPadCommandDown(mInputCommands[player][command]);
 }
 void CInput::blockLocalKeysForAWhile()
 {
@@ -2105,6 +2214,11 @@ bool CInput::getPressedCommand(int command)
     {
         if (player >= 1 && gRemoteControlled[player]) continue;   // Paso K4-38d: network players do not drive menus
         retval |= getPressedCommand(player, command);
+    }
+    if (gPadPressed[command])   // Paso PAD1: online: the gamepad also moves the menus
+    {
+        gPadPressed[command] = false;
+        retval = true;
     }
     return retval;
 }

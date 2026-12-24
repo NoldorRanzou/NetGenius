@@ -86,10 +86,13 @@ static int gSpecFreeX = 0, gSpecFreeY = 0; // Paso 181: the point of the map the
 bool Input_TakeFreeCamPress();  // Paso 181c: lives in CInput.cpp
 bool NetTest_IsDedicated();     // Paso 428: lives in NetTest.cpp
 bool NetTest_IsHosting();       // Paso K4-45a: lives in NetTest.cpp
+static bool gHostOut = false;   // Paso LIV1: the host that also plays has no lives left: it watches until the next round
+static Uint32 gHostOutAt = 0;   // Paso LIV1: last time it was checked (old news do not count: the game was closed)
+bool Vort_HostIsOut() { return gHostOut && SDL_GetTicks() - gHostOutAt < 500; }   // the HUD asks this too
 // Paso 428: true = this window only watches (a spectator, or the dedicated server: it has no Keen of its own)
 static bool Net_WatchOnly()
 {
-    return NetTest_IsSpectator() || NetTest_IsDedicated();
+    return NetTest_IsSpectator() || NetTest_IsDedicated() || Vort_HostIsOut();
 }
 std::string NetTest_GetPlayerName(int slot);  // Paso 179: lives in NetTest.cpp
 void NetTest_GetRay(int i, int& x, int& y, int& sprite);
@@ -771,9 +774,17 @@ void CPlayGameVorticon::_ponder(const float deltaT)
         const int me = NetTest_GetMySlot();
         const bool out = DEATHMATCH && gDMLives > 0 && NetTest_GetServerLevel() >= 0 &&
                          me >= 0 && me < (int)m_Player.size() && m_Player[me].inventory.lives <= 0;
-        if (out && !gOutOfLives)
-            gSpecFollow = (me + 1) % 8;  // Start by watching somebody else
-        gOutOfLives = out;
+        // Paso LIV1: the same for the host (its Keen is always player 1)
+        gHostOut = DEATHMATCH && gDMLives > 0 && NetTest_GetServerStartResult() == 1 && !NetTest_IsDedicated() &&
+                   m_Level != WORLD_MAP_LEVEL_VORTICON && !m_Player.empty() && m_Player[0].inventory.lives <= 0;
+        gHostOutAt = SDL_GetTicks();
+        if ((out || gHostOut) && !gOutOfLives)
+        {
+            gSpecFollow = gHostOut ? 1 : (me + 1) % 8;  // Start by watching somebody else
+            gSpecFree = false;                          // Paso LIV1: never start with the free camera
+            Input_TakeFreeCamPress();                   // ...even if its key was pressed while playing
+        }
+        gOutOfLives = out || gHostOut;
     }
 
     // Paso K4-38e: online host: the level goes on behind our menu (the clients need it)
@@ -1495,8 +1506,8 @@ void CPlayGameVorticon::_ponder(const float deltaT)
                       // Paso 178b: read the arrows straight from SDL (the network blocks the normal keys)
                       static bool prevRight = false, prevLeft = false;
                       const Uint8* keys = SDL_GetKeyboardState(nullptr);
-                      const bool right = keys[SDL_SCANCODE_RIGHT] != 0;
-                      const bool left  = keys[SDL_SCANCODE_LEFT]  != 0;
+                      const bool right = keys[SDL_SCANCODE_RIGHT] != 0 || gInput.getRawPadCommand(0, IC_RIGHT);
+                      const bool left  = keys[SDL_SCANCODE_LEFT]  != 0 || gInput.getRawPadCommand(0, IC_LEFT);
                       if (right && !prevRight) step = 1;   // Only at the moment it is pressed
                       if (left  && !prevLeft)  step = -1;
                       prevRight = right;
@@ -1504,14 +1515,21 @@ void CPlayGameVorticon::_ponder(const float deltaT)
                       if (gSpecFree)
                           step = 0;  // Paso 181: in free mode the arrows move the camera instead
                       // Also move on by itself if the player we watch left the game
-                      if (count > 0 && (step != 0 || !NetTest_IsSlotActive(gSpecFollow)))
+                      // Paso LIV1: or if it has no lives left (there is nothing to see until the next round)
+                      extern int gDMLives;
+                      auto canWatch = [&](const int i)
+                      {
+                          return NetTest_IsSlotActive(i) &&
+                                 (!DEATHMATCH || gDMLives == 0 || i >= count || m_Player[i].inventory.lives > 0);
+                      };
+                      if (count > 0 && (step != 0 || !canWatch(gSpecFollow)))
                       {
                           if (step == 0)
                               step = 1;
                           for (int tries = 0; tries < count; tries++)
                           {
                               gSpecFollow = (gSpecFollow + step + count) % count;
-                              if (NetTest_IsSlotActive(gSpecFollow))
+                              if (canWatch(gSpecFollow))
                                   break;  // Found a connected player
                           }
                       }
@@ -1541,10 +1559,10 @@ void CPlayGameVorticon::_ponder(const float deltaT)
                       if (gSpecFree)
                       {
                           const int speed = 150;  // How fast the free camera moves
-                          if (fkeys[SDL_SCANCODE_LEFT])  gSpecFreeX -= speed;
-                          if (fkeys[SDL_SCANCODE_RIGHT]) gSpecFreeX += speed;
-                          if (fkeys[SDL_SCANCODE_UP])    gSpecFreeY -= speed;
-                          if (fkeys[SDL_SCANCODE_DOWN])  gSpecFreeY += speed;
+                          if (fkeys[SDL_SCANCODE_LEFT] || gInput.getRawPadCommand(0, IC_LEFT))  gSpecFreeX -= speed;
+                          if (fkeys[SDL_SCANCODE_RIGHT] || gInput.getRawPadCommand(0, IC_RIGHT)) gSpecFreeX += speed;
+                          if (fkeys[SDL_SCANCODE_UP] || gInput.getRawPadCommand(0, IC_UP))    gSpecFreeY -= speed;
+                          if (fkeys[SDL_SCANCODE_DOWN] || gInput.getRawPadCommand(0, IC_DOWN))  gSpecFreeY += speed;
                           // Do not leave the map
                           const int maxX = (int)(mMap->m_width << CSF);
                           const int maxY = (int)(mMap->m_height << CSF);

@@ -213,6 +213,8 @@ public:
     void setRemoteCommand(int player, int command, bool active);
     // Network: reads the physical keyboard for a player's command (ignores the game)
     bool getRawKeyCommand(int player, int command);
+    // Paso PAD1: reads the gamepad for a player's command (false if the command uses the keyboard)
+    bool getRawPadCommand(int player, int command);
       // Network: ignore the local keyboard in the game for a short while (except Back)
     void blockLocalKeysForAWhile();
     bool getHoldedCommand(int player, int command);
@@ -350,6 +352,11 @@ private:
     void processJoystickAxis();
     void processJoystickHat();
     void processJoystickButton(int value);
+
+    // Paso PAD1: the keys that only listened to the keyboard (chat, scoreboard, free cam...) also work with a gamepad
+    bool isPadCommandDown(const stInputCommand &cmd);
+    void processPadCommands();
+    void openChat(bool teamKey);
 
     void processMouse();
     void processMouse(SDL_Event& ev);
