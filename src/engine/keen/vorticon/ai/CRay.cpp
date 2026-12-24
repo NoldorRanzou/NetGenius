@@ -18,8 +18,6 @@ int NetTest_GetPlayerTeam(int slot);  // Paso 303: lives in NetTest.cpp
 void NetTest_SetKiller(int victim, int killer);   // Paso K4-56b: lives in NetTest.cpp
 std::vector<BombBlast> gBombBlasts;  // Step F4-7: explosions of this frame
 
-bool DM_NewItems();   // Paso K23-4: lives in CPlayerItems.cpp (true = Keen 2 or 3)
-
 #define Sprite gGraphics.Sprite
 
 CRay::CRay(std::shared_ptr<CMap> p_map, Uint32 x, Uint32 y,
@@ -119,18 +117,11 @@ void CRay::setZapped()
 		moveLeft(4);
 
 	// Step G8: a bomb shows its own big explosion (32x32), centered on the blast
-	if (mIsBomb && gBehaviorEngine.getEpisode() == 1)
+	if (mIsBomb)
 	{
 		mSpriteIdx = DM_SPR_BLAST;   // Paso K1-10: inside the program (it was sprite 116 of the game folder)
 		moveToForce(GsVec2D<int>(getXMidPos() - (16<<STC), getYDownPos() - (24<<STC)));
 		zapzottimer = RAY_ZAPZOT_TIME * 2;  // Stays on screen twice as long as a laser zap
-	}
-	// Paso K23-4: Keen 2 and 3: the same, with the NetKeen explosion (24x23)
-	if (mIsBomb && DM_NewItems())
-	{
-		mSpriteIdx = DM_SPR_BLAST;
-		moveToForce(GsVec2D<int>(getXMidPos() - (12<<STC), getYDownPos() - (17<<STC)));
-		zapzottimer = RAY_ZAPZOT_TIME * 2;
 	}
 }
 

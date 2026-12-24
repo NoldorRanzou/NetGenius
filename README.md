@@ -137,7 +137,7 @@ The program is created in `Build/src/NetGenius.exe`.
 
 **NetKeen graphics inside NetGenius**
 
-- The bomb, its explosion and the throwing poses (Keen 4 to 6), and the laser of the turrets, come from NetKeen, by **Lemm** and **Ceilick**. Keen 2 and 3 use the same bomb and explosion.
+- The bomb, its explosion and the throwing poses of Keen 4 to 6, and the laser of the turrets, come from NetKeen, by **Lemm** and **Ceilick**. The grey bomb of Keen 1 to 3 is NetGenius's own.
 - The 11 extra characters of Keen 4 to 6 also come from NetKeen. **Ceilick** made its extra player sprites.
 
 **NetKeen map packs** (not included in the program)
