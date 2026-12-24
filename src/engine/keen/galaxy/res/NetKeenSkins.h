@@ -4142,19 +4142,54 @@ static const int gNetKeenTeamColors[NK_SKINS][5] =
     { 14, 6, -1 },        // 11 MOM: dress
 };
 
-// Paso K4-67d: the colour to paint. team: 0 = none, 1 = RED, 2 = BLUE
-inline Uint8 NetKeen_TeamColor(const Uint8 color, const int skin, const int team)
+// Paso SKN1: without TEAMS, the clothes (light, dark) of players 1-8, close to the shirts of the normal Keens.
+// Players 7 and 8 repeat a shirt there (only their helmet is different), so here they get their own colour
+static const int gNetKeenPlayerColors[8][2] =
 {
-    if (team == 0)
+    { 13, 5 },    // player 1: purple (see below: he keeps the character's own colours)
+    { 12, 4 },    // player 2: red
+    { 14, 6 },    // player 3: yellow
+    { 10, 2 },    // player 4: green
+    {  7, 8 },    // player 5: grey
+    { 11, 3 },    // player 6: light blue
+    {  9, 1 },    // player 7: blue
+    { 15, 7 },    // player 8: white
+};
+
+// Which clothes a character wears
+const int NK_OUTFIT_OWN = 0;      // its own colours
+const int NK_OUTFIT_RED = 1;      // TEAMS
+const int NK_OUTFIT_BLUE = 2;     // TEAMS
+const int NK_OUTFIT_PLAYER = 3;   // Paso SKN1: 3-10 = the colour of player 1-8
+
+// Paso K4-67d: the colour to paint
+inline Uint8 NetKeen_OutfitColor(const Uint8 color, const int skin, const int outfit)
+{
+    const int *clothes = gNetKeenTeamColors[skin];
+    int at = 0;
+    while (at < 4 && clothes[at] >= 0 && clothes[at] != color)
+        at++;
+    if (at == 4 || clothes[at] < 0)
+        return color;                   // not a piece of clothing
+
+    if (outfit == NK_OUTFIT_RED)
+        return (at % 2 == 0) ? 12 : 4;
+    if (outfit == NK_OUTFIT_BLUE)
+        return (at % 2 == 0) ? 9 : 1;
+
+    // Paso SKN1: player 1 keeps the character's own colours, like the normal Keen. at > 1 = the helmet of DREAMS: it stays
+    const int player = outfit - NK_OUTFIT_PLAYER;
+    if (player < 1 || player > 7 || at > 1)
         return color;
-    for (int i = 0; i < 4 && gNetKeenTeamColors[skin][i] >= 0; i++)
-        if (gNetKeenTeamColors[skin][i] == color)
-            return (i % 2 == 0) ? (team == 1 ? 12 : 9) : (team == 1 ? 4 : 1);
-    return color;
+    // If the character already is of this player's colour he would look like player 1, so he takes the purple
+    const int *wear = gNetKeenPlayerColors[player];
+    if (wear[0] == clothes[0])
+        wear = gNetKeenPlayerColors[0];
+    return Uint8(wear[at]);
 }
 
 // Paints one picture over a sprite. The collision box stays the same, so every character plays equally.
-inline void NetKeen_PaintPic(GsSprite &sprite, const NetKeenSkinPic &pic, const int skin, const int team)
+inline void NetKeen_PaintPic(GsSprite &sprite, const NetKeenSkinPic &pic, const int skin, const int outfit)
 {
     sprite.setSize(Uint8(pic.w), Uint8(pic.h));
     sprite.setOffset(Sint16(pic.offX), Sint16(pic.offY));
@@ -4168,7 +4203,7 @@ inline void NetKeen_PaintPic(GsSprite &sprite, const NetKeenSkinPic &pic, const 
     for (const char *p = pic.pix; p[0] && p[1]; p += 2)
     {
         const Uint8 color = (p[0] == '.') ? 16 : (p[0] <= '9') ? Uint8(p[0] - '0') : Uint8(p[0] - 'A' + 10);
-        const Uint8 paint = NetKeen_TeamColor(color, skin, team);   // Paso K4-67d
+        const Uint8 paint = NetKeen_OutfitColor(color, skin, outfit);   // Paso K4-67d
         for (int n = p[1] - 'a' + 1; n > 0 && at < pic.w*pic.h; n--, at++)
             static_cast<Uint8*>(sfc->pixels)[(at / pic.w)*sfc->pitch + at % pic.w] = paint;
     }
@@ -4193,7 +4228,7 @@ inline int NetKeen_SpriteOfEpisode(const int sprite4, const int ep)
 
 // Gives the sprites of player "var" the pictures of a skin. "normal" = that player's own Keen sprites
 inline void NetKeen_PaintSkin(const int var, const int skin, const std::vector<GsSprite> &normal,
-                              const int team = 0)   // Paso K4-67d: 0 = own colours, 1 = RED, 2 = BLUE
+                              const int outfit = NK_OUTFIT_OWN)   // Paso K4-67d
 {
     auto &sprites = gGraphics.getSpriteVec(var);
     auto paint = [&](const int spriteIdx, const int pose)
@@ -4202,7 +4237,7 @@ inline void NetKeen_PaintSkin(const int var, const int skin, const std::vector<G
             return;
         sprites[spriteIdx] = normal[spriteIdx];
         if (skin > 0 && skin < NK_SKINS)
-            NetKeen_PaintPic(sprites[spriteIdx], gNetKeenSkinPics[(skin-1)*NK_SKIN_POSES + pose], skin, team);
+            NetKeen_PaintPic(sprites[spriteIdx], gNetKeenSkinPics[(skin-1)*NK_SKIN_POSES + pose], skin, outfit);
         sprites[spriteIdx].optimizeSurface();   // Paso K4-67a: screen format, so the white flash keeps its shape
     };
 
