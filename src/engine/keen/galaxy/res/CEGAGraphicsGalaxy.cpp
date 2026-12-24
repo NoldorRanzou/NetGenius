@@ -86,12 +86,17 @@ static void paintChangedSkins()
     for (int i = 0; i < 8; i++)
     {
         const int skin = (DEATHMATCH && gK4Skin[i] < NK_SKINS) ? gK4Skin[i] : 0;   // Paso K4-67c: CO-OP: everybody is the normal Keen
-        // Paso K4-67d: TEAMS: the character wears red (1) or blue (2)
-        const int team = (skin > 0 && gTeams) ? (NetTest_GetPlayerTeam(i) == 1 ? 2 : 1) : 0;
-        const int look = skin + NK_SKINS*team;   // Paso K4-75d
+        // Paso K4-67d: TEAMS: the character wears red or blue
+        // Paso SKN1: without TEAMS, the colour of the player's number
+        int outfit = NK_OUTFIT_OWN;
+        if (skin > 0 && gTeams)
+            outfit = (NetTest_GetPlayerTeam(i) == 1) ? NK_OUTFIT_BLUE : NK_OUTFIT_RED;
+        else if (skin > 0)
+            outfit = NK_OUTFIT_PLAYER + i;
+        const int look = skin + NK_SKINS*outfit;   // Paso K4-75d
         if (sNormalSprites[i].empty() || look == sPaintedSkin[i])
             continue;
-        NetKeen_PaintSkin(i, skin, sNormalSprites[i], team);
+        NetKeen_PaintSkin(i, skin, sNormalSprites[i], outfit);
         sPaintedSkin[i] = look;
     }
 }
