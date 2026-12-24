@@ -13,11 +13,8 @@
 Every player does this, not only the host.
 
 1. Install NetGenius and put your Keen games in `Documents\NetGenius\games`, as the [README](README.md#install) explains. Check that NetGenius opens by itself first.
-2. Download NukemNet and extract all of it into its own folder. Open it once and close it.
-3. Copy `netgenius.js` into the `user\gamedefs` folder, inside the NukemNet folder. If `gamedefs` does not exist, create it. The file comes with NetGenius, in the `nukemnet` folder.
-4. Open NukemNet and go to **Settings > Games**. Choose **NetGenius**, choose a version (**Deathmatch** or **CO-OP**) and select the folder that has `NetGenius.exe`. Do the same for the other version.
-
-`netgenius.js` is a script that NukemNet runs. Only use the one that comes with NetGenius.
+2. Download NukemNet and extract all of it into its own folder.
+3. Open NukemNet and go to **Settings > Games**. Choose **NetGenius**, choose a version (**Deathmatch** or **CO-OP**) and select the folder that has `NetGenius.exe`. Do the same for the other version.
 
 ## Host a room
 
@@ -56,7 +53,7 @@ If there are more people than players allowed, the first ones to connect play an
 
 ## Problems
 
-**NetGenius is not in the list of games.** Check that `netgenius.js` is in `user\gamedefs`, not in another folder, and restart NukemNet.
+**NetGenius is not in the list of games.** Your version of NukemNet does not include it. Download the latest one.
 
 **The other players cannot connect.** Allow NetGenius and NukemNet in the Windows firewall. In the room, the host can try the **STUN** or **relay** options of NukemNet. If that does not work, the host has to open UDP port 7777 in the router.
 

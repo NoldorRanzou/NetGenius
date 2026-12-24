@@ -13,11 +13,8 @@
 Lo hacen todos los jugadores, no solo quien crea la sala.
 
 1. Instala NetGenius y pon tus juegos de Keen en `Documentos\NetGenius\games`, como explica el [LEEME](LEEME.md#instalar). Comprueba primero que NetGenius abra bien por su cuenta.
-2. Descarga NukemNet y extrae todo en su propia carpeta. Ábrelo una vez y ciérralo.
-3. Copia `netgenius.js` en la carpeta `user\gamedefs`, dentro de la carpeta de NukemNet. Si `gamedefs` no existe, créala. El archivo viene con NetGenius, en la carpeta `nukemnet`.
-4. Abre NukemNet y entra a **Settings > Games**. Elige **NetGenius**, elige una versión (**Deathmatch** o **CO-OP**) y selecciona la carpeta donde está `NetGenius.exe`. Haz lo mismo con la otra versión.
-
-`netgenius.js` es un script que NukemNet ejecuta. Usa solo el que viene con NetGenius.
+2. Descarga NukemNet y extrae todo en su propia carpeta.
+3. Abre NukemNet y entra a **Settings > Games**. Elige **NetGenius**, elige una versión (**Deathmatch** o **CO-OP**) y selecciona la carpeta donde está `NetGenius.exe`. Haz lo mismo con la otra versión.
 
 ## Crear una sala
 
@@ -56,7 +53,7 @@ Si hay más personas que cupos para jugar, juegan las primeras que se conectan y
 
 ## Problemas
 
-**NetGenius no aparece en la lista de juegos.** Revisa que `netgenius.js` esté en `user\gamedefs`, y no en otra carpeta, y reinicia NukemNet.
+**NetGenius no aparece en la lista de juegos.** Tu versión de NukemNet no lo incluye. Descarga la más reciente.
 
 **Los demás no pueden conectarse.** Permite NetGenius y NukemNet en el firewall de Windows. En la sala, quien la creó puede probar las opciones **STUN** o **relay** de NukemNet. Si no funciona, tiene que abrir el puerto UDP 7777 en su router.
 
