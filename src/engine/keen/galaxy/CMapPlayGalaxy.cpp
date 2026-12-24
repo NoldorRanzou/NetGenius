@@ -65,6 +65,30 @@ void K4_SetShowNames(const bool show)   // the menu calls this
         file << (show ? 1 : 0) << "\n";
 }
 
+// Paso CAM3: Deathmatch: do UP and DOWN move the view? Chosen in PLAYER SETUP and kept in updownview.txt (1 = yes)
+static bool LoadUpDownView()
+{
+    std::ifstream file("updownview.txt");
+    int value = 0;
+    if (!(file >> value))
+        value = 0;   // no file yet: they do not move it
+    return value != 0;
+}
+static bool sUpDownView = LoadUpDownView();
+bool K4_GetUpDownView()
+{
+    return sUpDownView;
+}
+void K4_SetUpDownView(const bool move)   // the menu calls this
+{
+    if (move == sUpDownView)
+        return;
+    sUpDownView = move;
+    std::ofstream file("updownview.txt");
+    if (file)
+        file << (move ? 1 : 0) << "\n";
+}
+
 void NetTest_SendTiles(int level, const uint8_t* data, int count);       // Paso K4-22: lives in NetTest.cpp
 int NetTest_GetTiles(int myLevel, const uint8_t*& data, int& serial);    // Paso K4-22
 bool NetTest_IsSlotActive(int slot);  // Paso K4-17g: lives in NetTest.cpp

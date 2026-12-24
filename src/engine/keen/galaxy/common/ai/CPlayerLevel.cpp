@@ -89,6 +89,7 @@ static bool sSwitchFromNet = false;
 bool Chat_IsTyping();           // lives in CInput.cpp
 bool NetTest_IsSpectator();     // lives in NetTest.cpp
 bool NetTest_IsOffline();       // Paso CAM2: lives in NetTest.cpp
+bool K4_GetUpDownView();        // Paso CAM3: lives in CMapPlayGalaxy.cpp
 static int sLookX = 0, sLookY = 0;   // how far the view is from Keen right now
 static bool LookKey(int command)
 {
@@ -785,8 +786,8 @@ void CPlayerLevel::processLookingDown()
             }
         }
 
-        // Paso CAM1: not in Deathmatch: there only the look keys move the view (like NetKeen with its look speed at zero)
-        if( !DEATHMATCH && m_camera.mRelcam.y < MAX_SCROLL_VIEW )
+        // Paso CAM1 + CAM3: in Deathmatch only if UP/DOWN VIEW is ON in PLAYER SETUP (NetKeen had its look speed for this)
+        if( (!DEATHMATCH || K4_GetUpDownView()) && m_camera.mRelcam.y < MAX_SCROLL_VIEW )
             m_camera.mRelcam.y += (2<<STC);
 
         return;
@@ -1667,7 +1668,7 @@ void CPlayerLevel::processLookingUp()
         return;
     }
 
-    if( !DEATHMATCH && m_camera.mRelcam.y > -MAX_SCROLL_VIEW )   // Paso CAM1
+    if( (!DEATHMATCH || K4_GetUpDownView()) && m_camera.mRelcam.y > -MAX_SCROLL_VIEW )   // Paso CAM1
         m_camera.mRelcam.y -= (2<<STC);
 
     if( mPlaycontrol[PA_Y]<0 )
