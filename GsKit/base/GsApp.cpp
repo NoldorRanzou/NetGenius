@@ -33,8 +33,8 @@
 // Network update (defined in NetTest.cpp)
 void NetTest_Update();
 
-// Paso FPS1: draw only 35 frames per second, like NetKeen in DOS? (defined in CMapPlayGalaxy.cpp)
-bool K4_DrawClassicNow();
+// Paso FPS1: pictures per second to draw, like in DOS. 0 = draw as always (defined in KeenEngine.cpp)
+float K4_ClassicFPSNow();
 
 // true while the player is writing text in a menu (used by Player Setup)
 bool gTypingText = false;
@@ -319,7 +319,7 @@ void GsApp::runMainCycleNonThreaded()
     float total_elapsed = 0.0f;
     float curr = 0.0f;
     int counter = 0;
-    int ticksNotDrawn = 0;   // Paso FPS1: logic steps since the last picture
+    float notDrawn = 0.0f;   // Paso FPS1: game time (ms) that has no picture yet
 
 
     while(1)
@@ -364,7 +364,8 @@ void GsApp::runMainCycleNonThreaded()
         else
         {
             const float renderLatency = gTimer.RenderLatency();
-            const bool classicMotion = K4_DrawClassicNow();   // Paso FPS1
+            const float classicFPS = K4_ClassicFPSNow();   // Paso FPS1
+            const bool classicMotion = (classicFPS > 0.0f);
             bool draw = !classicMotion;
 
             elapsed = curr - start;
@@ -386,7 +387,7 @@ void GsApp::runMainCycleNonThreaded()
                 ponder(logicLatency);
 
                 acc -= logicLatency;
-                ticksNotDrawn++;
+                notDrawn += logicLatency;
 
                 if(mIgnoreLogicCounterOnce)
                 {
@@ -398,17 +399,29 @@ void GsApp::runMainCycleNonThreaded()
 
             mIgnoreLogicCounterOnce = false;
 
-            // Paso FPS1: the original draws one picture every 2 steps (70 / 2 = 35 per second).
+            // Paso FPS1: the original draws fewer pictures (35 per second in Keen 4, 23 in Keen 1).
             // The game and the network still run all the steps: only the picture changes
-            if(ticksNotDrawn >= 2)
-                draw = true;
+            if(classicMotion && !draw)
+            {
+                const float timePerPicture = 1000.0f / classicFPS;
+
+                if(notDrawn + 1.0f >= timePerPicture)   // 1 ms of margin for the rounding
+                {
+                    draw = true;
+                    notDrawn -= timePerPicture;
+
+                    if(notDrawn >= timePerPicture)   // Slow computer: do not try to catch up
+                        notDrawn = 0.0f;
+                }
+            }
+            else
+            {
+                notDrawn = 0.0f;
+            }
 
             // Now we render the whole GameControl Object to the blit surface
             if(draw)
-            {
-                ticksNotDrawn = 0;
                 render();
-            }
 
             elapsed = timerTicks() - start;
             total_elapsed += elapsed;

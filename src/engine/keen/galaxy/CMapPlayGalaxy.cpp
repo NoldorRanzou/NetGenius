@@ -89,7 +89,7 @@ void K4_SetUpDownView(const bool move)   // the menu calls this
         file << (move ? 1 : 0) << "\n";
 }
 
-// Paso FPS1: draw 35 frames per second, like NetKeen in DOS? Chosen in PLAYER SETUP and kept in classicmotion.txt (1 = yes)
+// Paso FPS1: draw as few frames per second as the original in DOS? Chosen in PLAYER SETUP and kept in classicmotion.txt (1 = yes)
 static bool LoadClassicMotion()
 {
     std::ifstream file("classicmotion.txt");
@@ -117,13 +117,6 @@ void NetTest_SendTiles(int level, const uint8_t* data, int count);       // Paso
 int NetTest_GetTiles(int myLevel, const uint8_t*& data, int& serial);    // Paso K4-22
 bool NetTest_IsSlotActive(int slot);  // Paso K4-17g: lives in NetTest.cpp
 bool NetTest_IsDedicated();           // Paso K4-69b: lives in NetTest.cpp
-
-// Paso FPS1: is the picture drawn like in DOS right now? Only in Keen 4-6 and never in the dedicated server
-bool K4_DrawClassicNow()   // the main loop (GsApp.cpp) asks this
-{
-    const int ep = gBehaviorEngine.getEpisode();
-    return sClassicMotion && ep >= 4 && ep <= 6 && !NetTest_IsDedicated();
-}
 bool NetTest_IsOnline();              // Paso HUD3: lives in NetTest.cpp (false = everybody plays on this PC)
 // Paso K4-69b: number of the first Keen that belongs to a client.
 // Normal host: 1 (Keen 0 is the host). Dedicated server: 0 (nobody plays on the server).

@@ -472,17 +472,21 @@ public:
             mpUpDown->setRect( GsRect<float>(0.1f, 0.63f, 0.8f, 0.1f) );
             mpUpDown->setSelection( K4_GetUpDownView() ? "ON" : "OFF" );
 
-            // Paso FPS1: draw 35 frames per second, like NetKeen in DOS (only what this player sees)
-            mpClassic = mpMenuDialog->add( new ComboSelection( "35 FPS (DOS)", {"OFF", "ON"}, style ) );
-            mpClassic->setRect( GsRect<float>(0.1f, 0.73f, 0.8f, 0.1f) );
-            mpClassic->setSelection( K4_GetClassicMotion() ? "ON" : "OFF" );
-
             // Paso SKN2: characters of the players 2 to 8 of this computer (online each one chooses its own)
             auto pLocal = mpMenuDialog->add( new GameButton( "LOCAL SKINS",
                 [style]() { gEventManager.add( new OpenMenuEvent( new CLocalSkinsMenu(style) ) ); },
                 style ) );
-            pLocal->setRect( GsRect<float>(0.1f, 0.83f, 0.8f, 0.1f) );
+            pLocal->setRect( GsRect<float>(0.1f, 0.73f, 0.8f, 0.1f) );
             pLocal->enable( NetTest_IsOffline() );
+        }
+
+        // Paso FPS2: draw as few pictures per second as the original in DOS (only what this player sees)
+        const int classicFPS = int( ClassicFPS( int(gBehaviorEngine.getEpisode()) ) );
+        if(classicFPS > 0)
+        {
+            mpClassic = mpMenuDialog->add( new ComboSelection( std::to_string(classicFPS) + " FPS (DOS)", {"OFF", "ON"}, style ) );
+            mpClassic->setRect( GsRect<float>(0.1f, galaxyStyle ? 0.83f : 0.75f, 0.8f, 0.1f) );
+            mpClassic->setSelection( K4_GetClassicMotion() ? "ON" : "OFF" );
         }
 
         mpMenuDialog->setSelection(0);
@@ -606,7 +610,7 @@ private:
     std::shared_ptr<ComboSelection> mpSkin;   // Paso K4-66b (empty outside Keen 4)
     std::shared_ptr<ComboSelection> mpNames;  // Paso K4-75a (empty outside Keen 4-6)
     std::shared_ptr<ComboSelection> mpUpDown; // Paso CAM3 (empty outside Keen 4-6)
-    std::shared_ptr<ComboSelection> mpClassic; // Paso FPS1 (empty outside Keen 4-6)
+    std::shared_ptr<ComboSelection> mpClassic; // Paso FPS1
     bool mTyping = false;
     std::string mBuffer;
     std::map<int, bool> mLastHeld;

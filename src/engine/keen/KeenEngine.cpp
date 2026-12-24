@@ -15,8 +15,23 @@
 int NetTest_GetServerStartResult();   // Paso K4-38a: lives in NetTest.cpp (1 = we are hosting)
 
 
+bool K4_GetClassicMotion();   // Paso FPS2: lives in CMapPlayGalaxy.cpp
+bool NetTest_IsDedicated();   // Paso FPS2: lives in NetTest.cpp
+
+// Paso FPS2: pictures per second to draw right now, like in DOS. 0 = draw as always.
+// Never in the launcher or in the dedicated server
+float K4_ClassicFPSNow()   // the main loop (GsApp.cpp) asks this
+{
+    if(!K4_GetClassicMotion() || !KeenEngine::isOpen() || NetTest_IsDedicated())
+        return 0.0f;
+
+    return ClassicFPS( int(gBehaviorEngine.getEpisode()) );
+}
+
+
 KeenEngine::~KeenEngine()
 {
+    mNumOpen--;
     gMusicPlayer.stop();
 }
 

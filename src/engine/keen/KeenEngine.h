@@ -13,7 +13,7 @@ public:
                const std::string &dataPath) :
         GameEngine(openedGamePlay, dataPath),
         mEp(ep),
-        mLockedMenu(true) {}
+        mLockedMenu(true) { mNumOpen++; }
 
     virtual ~KeenEngine();
 
@@ -29,6 +29,9 @@ public:
 
     virtual bool loadResources( const Uint8 flags ) = 0;
 
+    // Paso FPS2: is a Keen open right now? (false = we are in the launcher)
+    static bool isOpen() { return mNumOpen > 0; }
+
 protected:
 
 
@@ -42,7 +45,21 @@ protected:
 
     const int mEp;
     bool mLockedMenu;
+
+private:
+
+    static inline int mNumOpen = 0;   // Paso FPS2
 };
+
+// Paso FPS2: pictures per second of the original in DOS (measured in DOSBox): Keen 1-3 = 70/3, Keen 4-6 and NetKeen = 70/2
+inline float ClassicFPS(const int episode)
+{
+    if(episode >= 1 && episode <= 3)
+        return 70.0f / 3.0f;
+    if(episode >= 4 && episode <= 6)
+        return 35.0f;
+    return 0.0f;
+}
 
 // Event pushed when all the resources have been loaded
 struct FinishedLoadingResources : CEvent {};

@@ -44,7 +44,7 @@ struct NetKeenPic
 static const NetKeenPic gNetKeenPics[NK_SPR_COUNT] =
 {
     // BOMB (NetKeen sprite 692)
-    { "NK_BOMB", 16, 16, 0, 0, 0, 0, 240, 240,
+    { "NK_BOMB", 16, 16, 2, 0, 0, 0, 240, 240,   // Paso BMB1: 2 pixels to the right: the fuse is at that side, so the ball was not in the middle
       "............E..."
       "..........E.00.E"
       "........00.0FE0."

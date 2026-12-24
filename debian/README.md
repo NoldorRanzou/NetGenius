@@ -56,7 +56,7 @@ Keen Dreams has no multiplayer.
 | Free camera (spectators) | F |
 | Menu | Esc |
 
-Change them in **Configure**, in the main menu. Nickname and skin are in **Player Setup**. **Local Skins**, in the same menu, has the skins of players 2 to 8 for Deathmatch on one computer (Keen 4 to 6). **UP/DOWN VIEW** chooses whether Up and Down also move the view in Deathmatch. **35 FPS (DOS)** draws the game at 35 frames per second, like NetKeen in DOS: it only changes what you see, never the speed or the other players (Keen 4 to 6).
+Change them in **Configure**, in the main menu. Nickname and skin are in **Player Setup**. **Local Skins**, in the same menu, has the skins of players 2 to 8 for Deathmatch on one computer (Keen 4 to 6). **UP/DOWN VIEW** chooses whether Up and Down also move the view in Deathmatch. **35 FPS (DOS)** (Keen 4 to 6) and **23 FPS (DOS)** (Keen 1 to 3) draw the game with as few frames per second as the original in DOS: they only change what you see, never the speed or the other players.
 
 ## Server settings
 
