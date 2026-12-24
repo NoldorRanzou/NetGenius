@@ -409,7 +409,8 @@ void VorticonEngine::ponder(const float deltaT)
     {
         static Uint32 sLastTry = 0;
         // Paso 117f: ESC read straight from the keyboard (while connecting, the normal keys are blocked)
-        const bool escNow = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0;
+        const bool escNow = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0 ||
+                                gInput.getRawPadCommand(0, IC_BACK);   // Paso PAD1
         if (netStatus == 2)
             lostStage = 0;  // The server is back: the join code above enters its game by itself
         else if (escNow || SDL_GetTicks() - lostSince > 120000)

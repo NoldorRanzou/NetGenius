@@ -446,7 +446,8 @@ void GalaxyEngine::ponder(const float deltaT)
         {
             static Uint32 lastTry = 0;
             // ESC read straight from the keyboard (while connecting, the normal keys are blocked)
-            const bool escNow = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0;
+            const bool escNow = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0 ||
+                                gInput.getRawPadCommand(0, IC_BACK);   // Paso PAD1
             if (status == 2)
                 lostStage = 0;             // The server is back: the join code enters its game
             else if (escNow || now - lostSince > 120000)
