@@ -118,10 +118,10 @@ void CRay::setZapped()
 	else
 		moveLeft(4);
 
-	// Step G8: a bomb shows its own big explosion (sprite 116, 32x32), centered on the blast
+	// Step G8: a bomb shows its own big explosion (32x32), centered on the blast
 	if (mIsBomb && gBehaviorEngine.getEpisode() == 1)
 	{
-		mSpriteIdx = 116;
+		mSpriteIdx = DM_SPR_BLAST;   // Paso K1-10: inside the program (it was sprite 116 of the game folder)
 		moveToForce(GsVec2D<int>(getXMidPos() - (16<<STC), getYDownPos() - (24<<STC)));
 		zapzottimer = RAY_ZAPZOT_TIME * 2;  // Stays on screen twice as long as a laser zap
 	}
@@ -145,9 +145,7 @@ void CRay::moveinAir()
 	// Step F4-4: bomb: flies in an arc (gravity) and explodes when it touches the floor
 	if (mIsBomb)
 	{
-	    // Step G6: the bomb uses its own sprite (slot 115, replaced in keen1_dm3)
-		if (gBehaviorEngine.getEpisode() == 1) mSpriteIdx = 115;
-		if (DM_NewItems()) mSpriteIdx = DM_SPR_BOMB;   // Paso K23-4: Keen 2 and 3
+		mSpriteIdx = DM_SPR_BOMB;   // Step G6, Paso K23-4, Paso K1-10: the pictures are inside the program
 		mVelY += 4;                      // Gravity
 		if (mVelY > 128) mVelY = 128;    // Max fall speed
 		if (mVelY < 0)
