@@ -195,6 +195,10 @@ void PowerItems_Draw(CMap &map)
 	if (!DEATHMATCH || map.m_worldmap)
 		return;
 
+	// Paso K1-11: the screen can be drawn before the level is read: there is no map to look at yet
+	if (map.getNumScrollingPlanes() == 0 || map.m_width == 0 || map.m_height == 0)
+		return;
+
 	if (gBehaviorEngine.getEpisode() == 1)   // Paso K1-10
 	{
 		drawKeen1Items(map);
