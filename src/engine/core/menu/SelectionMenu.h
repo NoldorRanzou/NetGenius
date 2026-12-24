@@ -342,6 +342,8 @@ bool K4_GetShowNames();                   // Paso K4-75a: lives in CMapPlayGalax
 void K4_SetShowNames(const bool show);    // Paso K4-75a: lives in CMapPlayGalaxy.cpp
 bool K4_GetUpDownView();                  // Paso CAM3: lives in CMapPlayGalaxy.cpp
 void K4_SetUpDownView(const bool move);   // Paso CAM3: lives in CMapPlayGalaxy.cpp
+bool K4_GetClassicMotion();                     // Paso FPS1: lives in CMapPlayGalaxy.cpp
+void K4_SetClassicMotion(const bool classic);   // Paso FPS1: lives in CMapPlayGalaxy.cpp
 
 // Paso K4-66b: names of the characters, in the same order as the drawings (0-11)
 inline const std::vector<std::string>& SkinNames()
@@ -429,7 +431,7 @@ public:
         const bool galaxyStyle = (style == Style::GALAXY);
         mpInput = mpMenuDialog->add( new CNameBox(
                                             gPlayerName,
-                                            GsRect<float>(0.0f, galaxyStyle ? 0.29f : 0.3f, 1.0f, galaxyStyle ? 0.18f : 0.33f),
+                                            GsRect<float>(0.0f, galaxyStyle ? 0.25f : 0.3f, 1.0f, galaxyStyle ? 0.17f : 0.33f),
                                             0,
                                             style ) );
 
@@ -442,7 +444,7 @@ public:
         // Title above the box
         auto title = mpMenuDialog->add( new GsText(
                                             "ENTER YOUR NICKNAME:",
-                                            GsRect<float>(0.0f, galaxyStyle ? 0.11f : 0.15f, 1.0f, 0.2f),
+                                            GsRect<float>(0.0f, galaxyStyle ? 0.07f : 0.15f, 1.0f, 0.2f),
                                             0 ) );
         title->enableCenteringH(true);
 
@@ -454,7 +456,7 @@ public:
                                             "SKIN",
                                             std::list<std::string>(names.begin(), names.end()),
                                             style ) );
-            mpSkin->setRect( GsRect<float>(0.1f, 0.49f, 0.8f, 0.12f) );   // Paso K4-75a: a bit higher, NAMES goes below
+            mpSkin->setRect( GsRect<float>(0.1f, 0.43f, 0.8f, 0.1f) );   // Paso FPS1: five rows, 0.1 each
             mpSkin->setSelection( names[NetKeen_GetMySkin()] );
         }
 
@@ -462,19 +464,24 @@ public:
         if(gBehaviorEngine.getEpisode() >= 4 && gBehaviorEngine.getEpisode() <= 6)
         {
             mpNames = mpMenuDialog->add( new ComboSelection( "NAMES", {"ON", "OFF"}, style ) );
-            mpNames->setRect( GsRect<float>(0.1f, 0.61f, 0.8f, 0.12f) );
+            mpNames->setRect( GsRect<float>(0.1f, 0.53f, 0.8f, 0.1f) );
             mpNames->setSelection( K4_GetShowNames() ? "ON" : "OFF" );
 
             // Paso CAM3: Deathmatch: UP and DOWN also move the view
             mpUpDown = mpMenuDialog->add( new ComboSelection( "UP/DOWN VIEW", {"OFF", "ON"}, style ) );
-            mpUpDown->setRect( GsRect<float>(0.1f, 0.73f, 0.8f, 0.12f) );
+            mpUpDown->setRect( GsRect<float>(0.1f, 0.63f, 0.8f, 0.1f) );
             mpUpDown->setSelection( K4_GetUpDownView() ? "ON" : "OFF" );
+
+            // Paso FPS1: draw 35 frames per second, like NetKeen in DOS (only what this player sees)
+            mpClassic = mpMenuDialog->add( new ComboSelection( "35 FPS (DOS)", {"OFF", "ON"}, style ) );
+            mpClassic->setRect( GsRect<float>(0.1f, 0.73f, 0.8f, 0.1f) );
+            mpClassic->setSelection( K4_GetClassicMotion() ? "ON" : "OFF" );
 
             // Paso SKN2: characters of the players 2 to 8 of this computer (online each one chooses its own)
             auto pLocal = mpMenuDialog->add( new GameButton( "LOCAL SKINS",
                 [style]() { gEventManager.add( new OpenMenuEvent( new CLocalSkinsMenu(style) ) ); },
                 style ) );
-            pLocal->setRect( GsRect<float>(0.1f, 0.85f, 0.8f, 0.12f) );
+            pLocal->setRect( GsRect<float>(0.1f, 0.83f, 0.8f, 0.1f) );
             pLocal->enable( NetTest_IsOffline() );
         }
 
@@ -519,6 +526,10 @@ public:
         // Paso CAM3: the same with UP/DOWN VIEW
         if(mpUpDown)
             K4_SetUpDownView( mpUpDown->getSelection() == "ON" );
+
+        // Paso FPS1: the same with the classic motion
+        if(mpClassic)
+            K4_SetClassicMotion( mpClassic->getSelection() == "ON" );
 
         if(!mTyping)
             return;
@@ -595,6 +606,7 @@ private:
     std::shared_ptr<ComboSelection> mpSkin;   // Paso K4-66b (empty outside Keen 4)
     std::shared_ptr<ComboSelection> mpNames;  // Paso K4-75a (empty outside Keen 4-6)
     std::shared_ptr<ComboSelection> mpUpDown; // Paso CAM3 (empty outside Keen 4-6)
+    std::shared_ptr<ComboSelection> mpClassic; // Paso FPS1 (empty outside Keen 4-6)
     bool mTyping = false;
     std::string mBuffer;
     std::map<int, bool> mLastHeld;
