@@ -8,6 +8,7 @@
 
 - **Deathmatch** de hasta 8 jugadores, todos contra todos o Rojo contra Azul, con 100 de salud, bombas, disparo rápido y triple, daño doble y escudos.
 - **CO-OP** de hasta 4 jugadores en los episodios originales.
+- **Partidas locales** en un solo PC, en CO-OP o Deathmatch, con el estado de todos en pantalla.
 - **Mirar**: hasta 4 personas más pueden ver la partida y esperar su turno.
 - **Chat, tabla de puntajes, nombres, personajes y votaciones** (mapa, siguiente mapa, límites, expulsar).
 - **Servidor dedicado** con ciclo de mapas, consola, bloqueos y reinicio automático.
@@ -61,7 +62,7 @@ Van en `server.cfg`, una por línea. Casi todas sirven también al abrir el prog
 
 | Opción | Valores | Qué hace |
 | --- | --- | --- |
-| `port` | 7777 | Puerto UDP |
+| `port` | 7777 | Puerto UDP (la opción `-port` al abrir el programa le gana a este archivo) |
 | `mode` | `dm`, `coop` | Deathmatch o CO-OP |
 | `game` | nombre de carpeta | Carpeta dentro de `Documentos\NetGenius\games` |
 | `levels` | `1 2 3` | Primer nivel y ciclo de mapas (con comas al abrir el programa: `-levels 1,2,3`) |
@@ -101,6 +102,12 @@ Solo las carpetas de Keen 1 y Keen 4. Keen 2, 3, 5 y 6 son comerciales y nunca s
 **¿Por qué no puedo elegir CO-OP en un pack de NetKeen?**
 Esos mapas se hicieron solo para Deathmatch.
 
+**¿Puedo guardar una partida online?**
+No. Guardar y cargar están desactivados mientras creas una partida o estás conectado. Funcionan en las partidas CO-OP de un solo PC.
+
+**¿Por qué mi nombre tiene un número, como PLAYER2?**
+Porque alguien en el servidor ya usa ese nombre.
+
 **¿Hay lag?**
 Tu Keen responde de inmediato, pero un ping alto igual afecta los combates. Lo que más ayuda es un servidor cercano a todos.
 
@@ -114,7 +121,21 @@ NetGenius no tiene firma digital de pago, así que SmartScreen puede avisar. Usa
 
 - NetGenius, por **Noldor Ranzou**.
 - Basado en [Commander Genius](https://gitlab.com/Dringgstein/Commander-Genius), de Gerstrong y el equipo de Commander Genius.
-- Armas, personajes y mapas inspirados o adaptados de [NetKeen](https://keenwiki.shikadi.net/wiki/NetKeen), de Lemm y los autores de sus mapas.
+- Armas y objetos de Deathmatch inspirados en [NetKeen](https://keenwiki.shikadi.net/wiki/NetKeen) (2010-2013), de **Lemm** (Owen P.).
 - Commander Keen fue creado por id Software. NetGenius es un proyecto de fans, no oficial y sin relación con los dueños de Commander Keen.
 
-El código se distribuye con la licencia GNU GPL versión 2, la misma de Commander Genius. Mira [COPYRIGHT](COPYRIGHT). Esa licencia cubre el código, no los juegos de Commander Keen ni sus gráficos, música y nombres.
+**Gráficos de NetKeen dentro de NetGenius**
+
+- La bomba, su explosión y las poses al lanzarla (Keen 4 a 6), y el láser de las torretas, vienen de NetKeen, de **Lemm** y **Ceilick**. Keen 2 y 3 usan la misma bomba y explosión.
+- Los 11 personajes adicionales de Keen 4 a 6 también vienen de NetKeen. **Ceilick** hizo sus sprites de jugador adicionales.
+
+**Packs de mapas de NetKeen** (no vienen en el programa)
+
+- **Ceilick**: casi todos los mapas, y pruebas.
+- **Quillax**: niveles extra de los packs de Keen 4, Keen 6, Vorticons y Keen Dreams.
+- **El canal IRC de Commander Keen**: mapas y pruebas.
+- **Andy Durdin, Levellass, Mink** y otros: ingeniería inversa y herramientas usadas para crear NetKeen. **Peter Matjeschk**: investigación de cómo se comporta Keen.
+
+Los gráficos, mapas y música de NetKeen pertenecen a sus autores. Si eres uno de ellos y quieres cambiar o quitar algo, abre un issue aquí.
+
+El código se distribuye con la licencia GNU GPL versión 2, la misma de Commander Genius. Mira [COPYRIGHT](COPYRIGHT). Esa licencia cubre el código, no los juegos de Commander Keen ni sus gráficos, música y nombres, ni los gráficos y mapas de NetKeen.

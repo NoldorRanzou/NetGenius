@@ -160,10 +160,47 @@ void PowerItems_Build(CMap &map)
 	gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] " + std::to_string(count) + " power items in this level<br>");
 }
 
+// Paso K1-10: Keen 1: the ship parts and the pogo stick are the power items: draw our pictures over them
+static void drawKeen1Items(CMap &map)
+{
+	const std::vector<CTileProperties> &prop = gBehaviorEngine.getTileProperties();
+	const auto scroll = map.getMainScrollCoords();
+	SDL_Surface *screen = gVideoDriver.getBlitSurface();
+	const int firstX = std::max(0, int(scroll.x) / 16);
+	const int firstY = std::max(0, int(scroll.y) / 16);
+	const int lastX = std::min(int(map.m_width) - 1, (int(scroll.x) + screen->w) / 16);
+	const int lastY = std::min(int(map.m_height) - 1, (int(scroll.y) + screen->h) / 16);
+	for (int y = firstY; y <= lastY; y++)
+	{
+		for (int x = firstX; x <= lastX; x++)
+		{
+			const Uint16 tile = map.at(x, y);
+			if (tile >= prop.size())
+				continue;
+			const int b = prop[tile].behaviour;
+			if ((b < 11 || b > 14) && b != 16)   // 15 = the raygun: it keeps its own picture
+				continue;
+			const int sx = x * 16 - int(scroll.x);
+			const int sy = y * 16 - int(scroll.y);
+			gGraphics.getTileMap(1).drawTile(screen, sx, sy, prop[tile].chgtile);
+			GsSprite &picture = gGraphics.getSprite(0, powerSprite(b));
+			picture.drawSprite(sx, sy, picture.getWidth(), picture.getHeight(), 255);
+		}
+	}
+}
+
 // Called by CPlayGameVorticon.cpp before it draws the Keens: the picture of each power item over the old item
 void PowerItems_Draw(CMap &map)
 {
-	if (!DEATHMATCH || gPowerItems.empty())
+	if (!DEATHMATCH || map.m_worldmap)
+		return;
+
+	if (gBehaviorEngine.getEpisode() == 1)   // Paso K1-10
+	{
+		drawKeen1Items(map);
+		return;
+	}
+	if (gPowerItems.empty())
 		return;
 
 	const std::vector<CTileProperties> &prop = gBehaviorEngine.getTileProperties();
