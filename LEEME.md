@@ -56,7 +56,7 @@ Keen Dreams no tiene multijugador.
 | Cámara libre (espectadores) | F |
 | Menú | Esc |
 
-Se cambian en **Configure**, en el menú principal. El nombre y el personaje están en **Player Setup**. **Local Skins**, en el mismo menú, tiene los personajes de los jugadores 2 a 8 para Deathmatch en un solo computador (Keen 4 a 6).
+Se cambian en **Configure**, en el menú principal. El nombre y el personaje están en **Player Setup**. **Local Skins**, en el mismo menú, tiene los personajes de los jugadores 2 a 8 para Deathmatch en un solo computador (Keen 4 a 6). **UP/DOWN VIEW** elige si Arriba y Abajo también mueven la vista en Deathmatch.
 
 ## Opciones del servidor
 

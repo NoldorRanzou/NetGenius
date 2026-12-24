@@ -340,6 +340,8 @@ bool NetTest_IsOffline();                                      // Paso SKN2: liv
 
 bool K4_GetShowNames();                   // Paso K4-75a: lives in CMapPlayGalaxy.cpp
 void K4_SetShowNames(const bool show);    // Paso K4-75a: lives in CMapPlayGalaxy.cpp
+bool K4_GetUpDownView();                  // Paso CAM3: lives in CMapPlayGalaxy.cpp
+void K4_SetUpDownView(const bool move);   // Paso CAM3: lives in CMapPlayGalaxy.cpp
 
 // Paso K4-66b: names of the characters, in the same order as the drawings (0-11)
 inline const std::vector<std::string>& SkinNames()
@@ -427,7 +429,7 @@ public:
         const bool galaxyStyle = (style == Style::GALAXY);
         mpInput = mpMenuDialog->add( new CNameBox(
                                             gPlayerName,
-                                            GsRect<float>(0.0f, galaxyStyle ? 0.36f : 0.3f, 1.0f, galaxyStyle ? 0.2f : 0.33f),
+                                            GsRect<float>(0.0f, galaxyStyle ? 0.29f : 0.3f, 1.0f, galaxyStyle ? 0.18f : 0.33f),
                                             0,
                                             style ) );
 
@@ -440,7 +442,7 @@ public:
         // Title above the box
         auto title = mpMenuDialog->add( new GsText(
                                             "ENTER YOUR NICKNAME:",
-                                            GsRect<float>(0.0f, 0.15f, 1.0f, 0.2f),
+                                            GsRect<float>(0.0f, galaxyStyle ? 0.11f : 0.15f, 1.0f, 0.2f),
                                             0 ) );
         title->enableCenteringH(true);
 
@@ -452,7 +454,7 @@ public:
                                             "SKIN",
                                             std::list<std::string>(names.begin(), names.end()),
                                             style ) );
-            mpSkin->setRect( GsRect<float>(0.1f, 0.58f, 0.8f, 0.13f) );   // Paso K4-75a: a bit higher, NAMES goes below
+            mpSkin->setRect( GsRect<float>(0.1f, 0.49f, 0.8f, 0.12f) );   // Paso K4-75a: a bit higher, NAMES goes below
             mpSkin->setSelection( names[NetKeen_GetMySkin()] );
         }
 
@@ -460,14 +462,19 @@ public:
         if(gBehaviorEngine.getEpisode() >= 4 && gBehaviorEngine.getEpisode() <= 6)
         {
             mpNames = mpMenuDialog->add( new ComboSelection( "NAMES", {"ON", "OFF"}, style ) );
-            mpNames->setRect( GsRect<float>(0.1f, 0.71f, 0.8f, 0.13f) );
+            mpNames->setRect( GsRect<float>(0.1f, 0.61f, 0.8f, 0.12f) );
             mpNames->setSelection( K4_GetShowNames() ? "ON" : "OFF" );
+
+            // Paso CAM3: Deathmatch: UP and DOWN also move the view
+            mpUpDown = mpMenuDialog->add( new ComboSelection( "UP/DOWN VIEW", {"OFF", "ON"}, style ) );
+            mpUpDown->setRect( GsRect<float>(0.1f, 0.73f, 0.8f, 0.12f) );
+            mpUpDown->setSelection( K4_GetUpDownView() ? "ON" : "OFF" );
 
             // Paso SKN2: characters of the players 2 to 8 of this computer (online each one chooses its own)
             auto pLocal = mpMenuDialog->add( new GameButton( "LOCAL SKINS",
                 [style]() { gEventManager.add( new OpenMenuEvent( new CLocalSkinsMenu(style) ) ); },
                 style ) );
-            pLocal->setRect( GsRect<float>(0.1f, 0.84f, 0.8f, 0.13f) );
+            pLocal->setRect( GsRect<float>(0.1f, 0.85f, 0.8f, 0.12f) );
             pLocal->enable( NetTest_IsOffline() );
         }
 
@@ -508,6 +515,10 @@ public:
         // Paso K4-75a: use what the NAMES option shows (does nothing if it is the same)
         if(mpNames)
             K4_SetShowNames( mpNames->getSelection() == "ON" );
+
+        // Paso CAM3: the same with UP/DOWN VIEW
+        if(mpUpDown)
+            K4_SetUpDownView( mpUpDown->getSelection() == "ON" );
 
         if(!mTyping)
             return;
@@ -583,6 +594,7 @@ private:
     std::shared_ptr<InputText> mpInput;
     std::shared_ptr<ComboSelection> mpSkin;   // Paso K4-66b (empty outside Keen 4)
     std::shared_ptr<ComboSelection> mpNames;  // Paso K4-75a (empty outside Keen 4-6)
+    std::shared_ptr<ComboSelection> mpUpDown; // Paso CAM3 (empty outside Keen 4-6)
     bool mTyping = false;
     std::string mBuffer;
     std::map<int, bool> mLastHeld;
