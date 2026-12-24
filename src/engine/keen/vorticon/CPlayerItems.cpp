@@ -111,6 +111,28 @@ void PowerItems_Build(CMap &map)
 		return;
 
 	const std::vector<CTileProperties> &prop = gBehaviorEngine.getTileProperties();
+
+	// Paso K23-5: the author of the level can choose: object 210 to 214 (like in Keen 4, 5 and 6) over a point item
+	static const int chosen[5] = {16, 11, 12, 13, 14};   // 210 bombs, 211 triple, 212 rapid, 213 shield, 214 double
+	for (int x = 0; x < int(map.m_width); x++)
+	{
+		for (int y = 0; y < int(map.m_height); y++)
+		{
+			const int object = map.getInfoData(GsVec2D<Uint32>(x, y));
+			if (object < 210 || object > 214)
+				continue;
+			const Uint16 tile = map.at(x, y);
+			if (tile < prop.size() && prop[tile].behaviour >= 6 && prop[tile].behaviour <= 10)
+				gPowerItems[powerKey(x, y)] = chosen[object - 210];
+		}
+	}
+	if (!gPowerItems.empty())
+	{
+		gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] " + std::to_string(gPowerItems.size()) + " power items chosen by the author<br>");
+		return;   // Nothing automatic in this level
+	}
+	// Paso K23-5: ---------- end ----------
+
 	std::vector<GsVec2D<int>> points;   // from left to right
 	for (int x = 0; x < int(map.m_width); x++)
 	{
