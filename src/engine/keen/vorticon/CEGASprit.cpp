@@ -25,7 +25,7 @@
 #include <SDL.h>
 #include "ai/DMConfig.h"                             // Paso K23-4
 #include "engine/keen/galaxy/res/NetKeenGfx.h"     // Paso K23-4: bomb and item pictures
-#include "Keen1BombGfx.h"                            // Paso K1-10
+#include "VorticonBombGfx.h"                         // Paso K1-10
 #include <stdio.h>
 #include <string.h>
 
@@ -61,8 +61,8 @@ mLoader(loader)
 
 
 // Paso K23-4: copies the pictures of the bomb and the power items into free sprite numbers.
-// Keen 1 (Paso K1-10), 2 and 3 use them in Deathmatch, so no extra files are needed in the game folder
-static void loadDeathmatchSprites(const size_t episode)
+// Keen 1, 2 and 3 use them in Deathmatch, so no extra files are needed in the game folder
+static void loadDeathmatchSprites()
 {
     static const Uint8 ega[16][3] = {
         {0,0,0},    {0,0,170},   {0,170,0},   {0,170,170},  {170,0,0},   {170,0,170},  {170,85,0},  {170,170,170},
@@ -77,11 +77,11 @@ static void loadDeathmatchSprites(const size_t episode)
     {
         for (const auto &entry : list)
         {
-            // Paso K1-10: Keen 1 has its own bomb pictures
-            const NetKeenPic &pic = (episode == 1 && entry[0] == DM_SPR_BOMB)      ? gKeen1Bomb :
-                                    (episode == 1 && entry[0] == DM_SPR_BLAST)     ? gKeen1Blast :
-                                    (episode == 1 && entry[0] == DM_SPR_ITEM_BOMB) ? gKeen1ItemBomb :
-                                                                                     gNetKeenPics[entry[1]];
+            // Paso K123-1: Keen 1, 2 and 3 have the grey bomb of NetGenius (Keen 4 to 6 have the one of NetKeen)
+            const NetKeenPic &pic = (entry[0] == DM_SPR_BOMB)      ? gVorticonBomb :
+                                    (entry[0] == DM_SPR_BLAST)     ? gVorticonBlast :
+                                    (entry[0] == DM_SPR_ITEM_BOMB) ? gVorticonItemBomb :
+                                                                     gNetKeenPics[entry[1]];
             GsSprite &sprite = gGraphics.getSprite(var, entry[0]);
             sprite.setSize(Uint8(pic.w), Uint8(pic.h));
             sprite.setOffset(0, 0);
@@ -529,7 +529,7 @@ bool CEGASprit::loadData(const std::string& filename, bool compresseddata)
     DerivePlayerSprites( 2, gGraphics.getSpriteVec(2) );
     DerivePlayerSprites( 3, gGraphics.getSpriteVec(3) );
 
-    loadDeathmatchSprites(m_Episode);   // Paso K23-4
+    loadDeathmatchSprites();   // Paso K23-4
 
 
     mLoader.setPermilage(1000);

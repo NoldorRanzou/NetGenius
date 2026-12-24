@@ -1,17 +1,17 @@
 /*
- * Keen1BombGfx.h
+ * VorticonBombGfx.h
  *
- * Paso K1-10: the bomb pictures of NetGenius for Keen 1, so its game folder does not need modified graphics.
+ * Paso K1-10, K123-1: the bomb pictures of NetGenius for Keen 1, 2 and 3, so the game folder does not need modified graphics.
  * Same format as NetKeenGfx.h: '.' = transparent, 0-F = one of the 16 EGA colours.
  */
-#ifndef KEEN1BOMBGFX_H_
-#define KEEN1BOMBGFX_H_
+#ifndef VORTICONBOMBGFX_H_
+#define VORTICONBOMBGFX_H_
 
 #include "engine/keen/galaxy/res/NetKeenGfx.h"
 
 // Flying bomb
-static const NetKeenPic gKeen1Bomb =
-    { "K1_BOMB", 16, 8, 0, 0, 0, 0, 240, 112,
+static const NetKeenPic gVorticonBomb =
+    { "K123_BOMB", 16, 8, 0, 0, 0, 0, 240, 112,
       "...........E...."
       "..........EFE..."
       "........006E...."
@@ -22,8 +22,8 @@ static const NetKeenPic gKeen1Bomb =
       ".......00000...." };
 
 // Explosion
-static const NetKeenPic gKeen1Blast =
-    { "K1_BLAST", 32, 32, 0, 0, 0, 0, 496, 496,
+static const NetKeenPic gVorticonBlast =
+    { "K123_BLAST", 32, 32, 0, 0, 0, 0, 496, 496,
       "................................"
       "................................"
       ".................4.............."
@@ -58,8 +58,8 @@ static const NetKeenPic gKeen1Blast =
       "................................" };
 
 // Bomb to pick up
-static const NetKeenPic gKeen1ItemBomb =
-    { "K1_ITEM_BOMB", 16, 16, 0, 0, 0, 0, 240, 240,
+static const NetKeenPic gVorticonItemBomb =
+    { "K123_ITEM_BOMB", 16, 16, 0, 0, 0, 0, 240, 240,
       "...........00E0."
       "..........0EFE0."
       "...........0E0.."
@@ -77,4 +77,4 @@ static const NetKeenPic gKeen1ItemBomb =
       "....08888880...."
       ".....088880....." };
 
-#endif /* KEEN1BOMBGFX_H_ */
+#endif /* VORTICONBOMBGFX_H_ */

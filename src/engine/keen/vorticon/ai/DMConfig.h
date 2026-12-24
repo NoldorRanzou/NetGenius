@@ -36,7 +36,7 @@ constexpr int DM_BOMB_PICKUP = 3;        // Bombs given by a pogo item
 constexpr int DM_BOMB_MAX    = 9;        // Max bombs carried
 constexpr int DM_BOMB_RANGE  = 1280;     // Blast reach (512 = 1 tile)
 
-// --- Paso K23-4: pictures of the bomb and the power items in Keen 2 and 3 ---
+// --- Paso K23-4: pictures of the bomb (Keen 1, 2 and 3) and the power items ---
 // Sprite numbers that no Vorticon game uses (CEGASprit.cpp fills them with the NetKeen pictures)
 constexpr int DM_SPR_BOMB        = 900;  // Flying bomb
 constexpr int DM_SPR_BLAST       = 901;  // Explosion

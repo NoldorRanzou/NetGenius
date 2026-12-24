@@ -126,7 +126,7 @@ NetGenius no tiene firma digital de pago, así que SmartScreen puede avisar. Usa
 
 **Gráficos de NetKeen dentro de NetGenius**
 
-- La bomba, su explosión y las poses al lanzarla (Keen 4 a 6), y el láser de las torretas, vienen de NetKeen, de **Lemm** y **Ceilick**. Keen 2 y 3 usan la misma bomba y explosión.
+- La bomba, su explosión y las poses al lanzarla de Keen 4 a 6, y el láser de las torretas, vienen de NetKeen, de **Lemm** y **Ceilick**. La bomba gris de Keen 1 a 3 es propia de NetGenius.
 - Los 11 personajes adicionales de Keen 4 a 6 también vienen de NetKeen. **Ceilick** hizo sus sprites de jugador adicionales.
 
 **Packs de mapas de NetKeen** (no vienen en el programa)
