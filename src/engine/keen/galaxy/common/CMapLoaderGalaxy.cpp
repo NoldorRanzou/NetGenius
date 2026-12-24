@@ -143,6 +143,21 @@ static int K56_ItemOfMark(const int ep, const int foeID, int &turn)
     return 0;
 }
 
+// Paso K4-79a: Keen 4 in Deathmatch: the marks for new maps, the same numbers as in the other games.
+// Returns the picture of the item, 0 = the mark is not one of them
+static int K4_ItemOfNewMark(const int foeID)
+{
+    switch (foeID)
+    {
+    case 210: return NK_SPR_ICON1;    // bombs
+    case 211: return NK_SPR_TRIPLE;   // triple laser
+    case 212: return NK_SPR_RAPID;    // rapid laser
+    case 213: return NK_SPR_SHIELD;   // shield
+    case 214: return NK_SPR_DOUBLE;   // double damage
+    default:  return 0;
+    }
+}
+
 namespace galaxy
 {
 
@@ -602,6 +617,19 @@ void CMapLoaderGalaxy::spawnFoes(std::shared_ptr<CMap> &map)
             // Paso K4-51a: Deathmatch with MONSTERS OFF: leave the creatures out of the level
             if (DEATHMATCH && !gMonsters && gKeenFiles.exeFile.getEpisode() == 4 && K4_IsMonster(foeID))
                 continue;
+
+            // Paso K4-79a: Deathmatch: numbers 210 to 214, also in the maps of NetKeen
+            if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && map->getLevel() > 0)
+            {
+                const int picture = K4_ItemOfNewMark(foeID);
+                if (picture > 0)
+                {
+                    std::shared_ptr<CGalaxySpriteObject> item(
+                        new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + picture, 0));
+                    m_ObjectPtr.push_back(item);
+                    continue;
+                }
+            }
 
             // Paso K4-61a: Deathmatch: the council member (number 4) is the triple laser
             if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && foeID == 4)
