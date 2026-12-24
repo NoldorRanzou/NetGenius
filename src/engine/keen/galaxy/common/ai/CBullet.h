@@ -63,10 +63,14 @@ namespace galaxy
 
 class CBullet : public CGalaxySpriteObject {
 public:
-    CBullet(std::shared_ptr<CMap> pMap, const Uint16 foeID, Uint32 x, Uint32 y, const int xDir, const int yDir, const int sprVar);
+    CBullet(std::shared_ptr<CMap> pMap, const Uint16 foeID, Uint32 x, Uint32 y, const int xDir, const int yDir, const int sprVar,
+            const bool silent = false);   // Paso K4-60c4: silent = no shooting sound
 	
 	void reverse()
 	{ mReversed=true; }
+
+    // Paso K4-61a: special lasers: damage of this shot, and how much it drifts to the side while it flies
+    void setPower(const int damage, const int drift) { mDamage = damage; mDrift = drift; }
 	
 	void getTouchedBy(CSpriteObject& theObject);
 	
@@ -76,6 +80,42 @@ public:
 private:
 //	Uint32 m_timer;
 	bool mReversed;
+    int mDamage = 0;   // Paso K4-61a: set in the constructor
+    int mDrift = 0;    // Paso K4-61a
+};
+
+// Paso K4-60c3: an explosion of this frame; the level hurts the Keens close to it (CMapPlayGalaxy.cpp)
+struct BombHit { int x, y, owner; };
+extern std::vector<BombHit> gBombHits;
+bool Bomb_HitMonster(CSpriteObject &obj, std::shared_ptr<CMap> map);   // Paso K4-60c4
+
+// Paso K4-60c1: a bomb like the ones of NetKeen: flies in an arc, bounces and explodes
+class CBomb : public CGalaxySpriteObject {
+public:
+    CBomb(std::shared_ptr<CMap> pMap, const int x, const int y,
+          const int xDir, const int velX, const int velY, const int thrower);
+
+    bool calcVisibility() override { return true; }   // always awake, also far from our screen
+	int getThrower() const { return mThrower; }       // Paso K4-68b
+    bool isExploding() const { return mExploding; }   // Paso K4-68b
+    void getTouchedBy(CSpriteObject &theObject) override;   // Paso K4-60c3
+    void process() override;
+
+    // Paso K4-66a2: the hole of a pole is not floor nor ceiling for a bomb
+    int checkSolidU(int x1, int x2, int y1, const bool push_mode = false) override;
+    int checkSolidD(int x1, int x2, int y2, const bool push_mode = false) override;
+
+private:
+    bool isInPoleHole();          // Paso K4-66a2
+    void centerOnTile(const int tileX);   // Paso K4-66a2
+    void explode();
+    void showBlast(const int picture);   // draws one explosion picture around the centre
+
+    int mVelX = 0, mVelY = 0;   // speed (512 units = 1 tile)
+    int mThrower = 0;           // who threw it (0-7)
+    int mTime = 0;              // frames since it was thrown, or since it exploded
+    bool mExploding = false;
+    int mCenterX = 0, mCenterY = 0;   // where it exploded
 };
 
 }

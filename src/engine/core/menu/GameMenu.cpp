@@ -3,6 +3,45 @@
 #include <base/video/CVideoDriver.h>
 
 #include <widgets/GsMenuController.h>
+#include <string>
+#include <vector>
+
+bool NetTest_GetChatLine(int i, std::string& text, Uint32& ageMs);   // Paso K4-53a2: lives in NetTest.cpp
+
+// Paso K4-53a2: Keen 4: the last 2 notices (JOINED, LEFT...) on top of the menu, which covers the whole screen
+static void DrawNoticesOverMenu()
+{
+    std::vector<std::string> notices;
+    for (int i = 0; i < 8; i++)
+    {
+        std::string text;
+        Uint32 age = 0;
+        if (NetTest_GetChatLine(i, text, age) && age < 6000)   // each one shows for 6 seconds
+            notices.push_back(text);
+    }
+    if (notices.empty())
+        return;
+
+    auto &Font = gGraphics.getFontLegacy(0);
+    const Uint32 oldColor = Font.getFGColor();
+    GsWeakSurface weak(gVideoDriver.getBlitSurface());
+    SDL_Surface *screen = gVideoDriver.getBlitSurface();
+    Font.setupColor(weak.mapRGB(255, 255, 255));
+    const int rowH = Font.getPixelTextHeight() + 1;
+    int y = gVideoDriver.getVidConfig().mHorizBorders + 4;
+    for (size_t i = (notices.size() > 2) ? notices.size() - 2 : 0; i < notices.size(); i++)
+    {
+        SDL_Rect strip;   // black strip behind the letters
+        strip.x = 2;
+        strip.y = y - 1;
+        strip.w = (Uint16)(Font.calcPixelTextWidth(notices[i]) + 4);
+        strip.h = (Uint16)rowH;
+        SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+        Font.drawFont(weak, notices[i], 4, y, false);
+        y += rowH;
+    }
+    Font.setupColor(oldColor);
+}
 
 GameMenu::GameMenu( const GsRect<float>& rect,
                     const Style &style,
@@ -238,4 +277,7 @@ void GameMenu::render()
     }
 
     CBaseMenu::render();
+
+    if (mStyle == Style::GALAXY)
+        DrawNoticesOverMenu();   // Paso K4-53a2
 }

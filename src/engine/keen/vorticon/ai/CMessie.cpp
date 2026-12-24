@@ -1,5 +1,8 @@
 #include "CMessie.h"
 #include <base/CInput.h>
+#include <algorithm>
+
+bool NetTest_IsSlotActive(int slot);   // Paso K23-3: lives in NetTest.cpp (without a network game: always true)
 
 // Nessie (in ep3) (on the world map)
 enum nessie_actions{
@@ -58,7 +61,8 @@ void CMessie::getTouchedBy(CSpriteObject &theObject)
     // This is not valid. Only if nessie is mounted or unmounted
     if(CPlayer *Player = dynamic_cast<CPlayer*>(&theObject))
     {
-    if (mounted)
+    // Paso K23-3: only the riders move with her, not every Keen that is near
+    if (std::find(mRiders.begin(), mRiders.end(), Player) != mRiders.end())
         Player->moveTo(m_Pos);
     }
 }
@@ -79,19 +83,20 @@ bool CMessie::tryMounting(CPlayer &player)
         {
             player.solid = false;
             player.beingteleported = true;
-            mounted = &player;
+            if (std::find(mRiders.begin(), mRiders.end(), &player) == mRiders.end())
+                mRiders.push_back(&player);
             return true;
         }
     }
     return false;
 }
 
-bool CMessie::tryToUnmount()
+bool CMessie::tryToUnmount(CPlayer &player)
 {
     // Unmount part!
     // Check if a NESSIE_LAND_OBJ is nearby the player. Only then he can unmount
-    const int x = mounted->getXPosition()>>CSF;
-    const int y = mounted->getYPosition()>>CSF;
+    const int x = player.getXPosition()>>CSF;
+    const int y = player.getYPosition()>>CSF;
     for(int dy=-2 ; dy <= 2 ; dy++)
     {
         for(int dx=-2 ; dx <= 2 ; dx++)
@@ -108,12 +113,12 @@ bool CMessie::tryToUnmount()
                         !Tile.bleft and !Tile.bright )
                 {
                     // unmount Messie!
-                    mounted->solid = !gBehaviorEngine.mCheatmode.god;
-                    mounted->beingteleported = false;
+                    player.solid = !gBehaviorEngine.mCheatmode.god;
+                    player.beingteleported = false;
 
-                    mounted->moveToForce((x+dx)<<CSF, (y+dy)<<CSF);
+                    player.moveToForce((x+dx)<<CSF, (y+dy)<<CSF);
 
-                    mounted = nullptr;
+                    mRiders.erase(std::remove(mRiders.begin(), mRiders.end(), &player), mRiders.end());
                     gInput.flushAll();
                     return true;
                 }
@@ -149,18 +154,30 @@ void CMessie::process()
     mSpriteIdx = baseframe + animframe;
 
     // Did player try to mount Messie?
-    if (mounted)
+    // Paso K23-3: a rider whose player left the game gets off by itself
+    for (size_t k = 0; k < mRiders.size(); )
+    {
+        if (NetTest_IsSlotActive(int(mRiders[k]->m_index)))
+        {
+            k++;
+            continue;
+        }
+        mRiders[k]->beingteleported = false;
+        mRiders.erase(mRiders.begin() + k);
+    }
+
+    if (!mRiders.empty())
+        mSpriteIdx += 8;   // The picture of Messie carrying somebody
+
+    const std::vector<CPlayer*> riders = mRiders;   // A copy: getting off changes the list
+    for (CPlayer *rider : riders)
     {
         // Move mounted object with Messie. It still should be hidden at this point.
-        mounted->moveTo(m_Pos);
-        mSpriteIdx += 8;
+        rider->moveTo(m_Pos);
 
-        // If first Player pushes the first button, unmount!
-        if(gInput.getPressedCommand(IC_JUMP))
-        {
-            tryToUnmount();
-            gInput.flushAll();
-        }
+        // Paso K23-3: each player gets off with his own JUMP key
+        if (gInput.getPressedCommand(int(rider->m_index), IC_JUMP))
+            tryToUnmount(*rider);
     }
 
     if (animtimer > NESSIE_ANIM_RATE)

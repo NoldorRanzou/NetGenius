@@ -10,6 +10,11 @@
 
 #include <engine/core/CBehaviorEngine.h>
 
+// Paso 116t: live in NetTest.cpp
+int NetTest_GetServerStartResult();
+bool NetTest_IsSlotActive(int slot);
+bool NetTest_GetClientPosition(int slot, int& x, int& y, int& sprite, int& dir);
+
 CVorticonSpriteObject::CVorticonSpriteObject(std::shared_ptr<CMap> pMap,
                                              const int x, const int y,
                                              const object_t type, const int sprVar) :
@@ -144,7 +149,26 @@ bool CVorticonSpriteObject::calcVisibility()
 	// until it gets stuck to ceiling, wall or floor
 	if( !blockedd && m_type!=OBJ_SCRUB  ) return true;
 
-	const bool inscreen = CSpriteObject::calcVisibility();
+	bool inscreen = CSpriteObject::calcVisibility();
+
+	// Paso 116t: network server: also awake if it is near ANY connected player (not only near this PC's camera)
+	// Paso K23-2: ask also when it is only close to our screen: "close" does not wake it up, but a player who sees it does
+	if ((!inscreen || !hasbeenonscreen) && NetTest_GetServerStartResult() == 1)
+	{
+		for (int i = 0; i < 8 && !(inscreen && hasbeenonscreen); i++)
+		{
+			int px, py, ps, pd;
+			if (!NetTest_IsSlotActive(i) || !NetTest_GetClientPosition(i, px, py, ps, pd))
+				continue;
+			int dx = px - m_Pos.x;  if (dx < 0) dx = -dx;
+			int dy = py - m_Pos.y;  if (dy < 0) dy = -dy;
+			if ((dx < (14 << CSF)) && (dy < (10 << CSF)))  // About one screen around that player
+			{
+				inscreen = true;
+				hasbeenonscreen = true;  // Paso 116t-2: a player sees it, so it counts as "already seen"
+			}
+		}
+	}
 
 	// Bullets should disappear when offscreen
 	if(m_type == OBJ_SNDWAVE || m_type == OBJ_RAY || m_type == OBJ_FIREBALL)

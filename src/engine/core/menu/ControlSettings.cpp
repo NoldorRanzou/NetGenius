@@ -32,6 +32,19 @@ static std::vector<std::string> defaultPresets =
 };
 
 
+// Paso K4-78b: the look keys must not make these menus taller: same size as before
+static const int MENU_ROWS = MAX_COMMANDS - 4;
+
+// Paso K4-78b: Look part of the Control Settings (keys that move the view in Deathmatch)
+class CControlSettingsLook : public CControlSettingsBaseWithMapping
+{
+public:
+    CControlSettingsLook(const int selectedPlayer, const Style style) :
+        CControlSettingsBaseWithMapping(selectedPlayer, style) {}
+
+    void refresh() override;
+};
+
 /**
  * \brief This sets the default settings for a classic gameplay
  */
@@ -123,7 +136,7 @@ mSelectedPlayer(selectedPlayer)
                                                              this->getStyle()) ) );
                                 },
                                 style ) );
-
+                                
     mpTwoButtonSwitch =
             mpMenuDialog->add( new Switch( "Two Button Fire", style ) );
     mpTwoButtonSwitch->enable(gInput.getTwoButtonFiring(mSelectedPlayer-1));
@@ -184,9 +197,9 @@ CControlSettingsBase(const int selectedPlayer,
                      const Style style) :
 GameMenu(
         GsRect<float>(0.01f,
-                      (1.0f-((MAX_COMMANDS/2.0f)+2)*0.06f)*0.5f,
+                      (1.0f-((MENU_ROWS/2.0f)+2)*0.06f)*0.5f,
                       0.98f,
-                      (MAX_COMMANDS/2.0f+2)*0.06f), style ),
+                      (MENU_ROWS/2.0f+2)*0.06f), style ),
 mSelectedPlayer(selectedPlayer)
 {
 
@@ -357,6 +370,7 @@ void CControlSettingsGameplayActions::refresh()
     mCommandName[IC_RUN]		    = "Run:       ";
     mCommandName[IC_STATUS] 	    = "Status:    ";
     mCommandName[IC_CAMLEAD] 	    = "Cam/Revive:";
+    mCommandName[IC_BOMB] 	        = "Bomb:      ";  // Step K1
 
     if(!mpButtonMap.empty())
         mpButtonMap.clear();
@@ -399,6 +413,108 @@ void CControlSettingsMisc::refresh()
     mCommandName[IC_QUICKSAVE] 		= "Quicksave:";
     mCommandName[IC_QUICKLOAD] 		= "Quickload:";
 
+    if(!mpButtonMap.empty())
+        mpButtonMap.clear();
+
+    std::map<InpCmd, std::string>::iterator it = mCommandName.begin();
+    for ( ; it != mCommandName.end(); it++ )
+    {
+        const std::string buf = it->second;
+        const std::string buf2 = gInput.getEventShortName( it->first,
+                                                           mSelectedPlayer-1 );
+
+        ReadInputEvent *rie =
+                new ReadInputEvent(mSelectedPlayer,
+                                   it->first, it->second);
+
+        auto guiButton =
+            mpMenuDialog->add(
+                    new GameButton( buf+buf2,
+                                    rie,
+                                    getStyle() ) );
+
+        mpButtonMap[it->first] = guiButton;
+
+        rie->setButtonPtr(
+                    std::static_pointer_cast<GsButton>(guiButton)
+                         );
+    }
+    // Paso 182a3: button that opens the Online keys (chat, spectator)
+    mpMenuDialog->add(
+                new GameButton( "Online keys",
+                                [this]()
+                                {
+                                  gEventManager.add( new OpenMenuEvent(
+                                    new CControlSettingsOnline(mSelectedPlayer,
+                                                             this->getStyle()) ) );
+                                },
+                                getStyle() ) );
+    // Paso K4-78b: button that opens the Look keys
+    mpMenuDialog->add(
+                new GameButton( "Look keys",
+                                [this]()
+                                {
+                                  gEventManager.add( new OpenMenuEvent(
+                                    new CControlSettingsLook(mSelectedPlayer,
+                                                             this->getStyle()) ) );
+                                },
+                                getStyle() ) );
+
+    setMenuLabel("BUTTONMENULABEL");
+    mpMenuDialog->fit();
+    addBottomText();
+}
+
+// Paso 182a2: Online part of the Control Settings (chat and spectator keys)
+void CControlSettingsOnline::refresh()
+{
+    mapping = false;
+    mCommandName[IC_CHAT] 		    = "Chat:      ";
+    mCommandName[IC_TEAMCHAT] 		= "Team chat: ";
+    mCommandName[IC_FREECAM] 		= "Free cam:  ";
+    mCommandName[IC_JOINWATCH] 	    = "Join/Watch:";
+    mCommandName[IC_SCOREBOARD] 	= "Scoreboard:"; // Paso TAB4
+
+    if(!mpButtonMap.empty())
+        mpButtonMap.clear();
+
+    std::map<InpCmd, std::string>::iterator it = mCommandName.begin();
+    for ( ; it != mCommandName.end(); it++ )
+    {
+        const std::string buf = it->second;
+        const std::string buf2 = gInput.getEventShortName( it->first,
+                                                           mSelectedPlayer-1 );
+
+        ReadInputEvent *rie =
+                new ReadInputEvent(mSelectedPlayer,
+                                   it->first, it->second);
+
+        auto guiButton =
+            mpMenuDialog->add(
+                    new GameButton( buf+buf2,
+                                    rie,
+                                    getStyle() ) );
+
+        mpButtonMap[it->first] = guiButton;
+
+        rie->setButtonPtr(
+                    std::static_pointer_cast<GsButton>(guiButton)
+                         );
+    }
+
+    setMenuLabel("BUTTONMENULABEL");
+    mpMenuDialog->fit();
+    addBottomText();
+}
+
+// Paso K4-78b: Look part of the Control Settings
+void CControlSettingsLook::refresh()
+{
+    mapping = false;
+    mCommandName[IC_LOOKUP] 	= "Look up:   ";
+    mCommandName[IC_LOOKDOWN] 	= "Look down: ";
+    mCommandName[IC_LOOKLEFT] 	= "Look left: ";
+    mCommandName[IC_LOOKRIGHT] 	= "Look right:";
 
     if(!mpButtonMap.empty())
         mpButtonMap.clear();

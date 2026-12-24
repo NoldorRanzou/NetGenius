@@ -3,6 +3,12 @@
 
 #include <graphics/GsGraphics.h>
 
+#include <algorithm>
+#include <cstdlib>
+
+int NetTest_GetServerLevel();   // Paso K23-1: lives in NetTest.cpp (0 or more = we are a client)
+int NetTest_GetMySlot();        // Paso K23-1: lives in NetTest.cpp
+
 CCarrier::CCarrier(std::shared_ptr<CMap> pMap, Uint32 x, Uint32 y, object_t type) : 
 CVorticonSpriteObject(pMap, x, y, type, 0)
 {}
@@ -37,7 +43,6 @@ void CCarrier::getTouchedBy(CSpriteObject& theObject)
             {
                 mCarriedPlayerVec.push_back(player);
                 player->pSupportedbyobject = this;
-                player->dontdraw = true;
             }
         }
     }
@@ -54,17 +59,64 @@ void CCarrier::process()
         if(!hitdetect(*carriedPlayer) || carriedPlayer->blockedu)
         {
             carriedPlayer->pSupportedbyobject = nullptr;
-            carriedPlayer->dontdraw = false;
             carriedPlayer = nullptr;
         }
     }
 
+    // Paso K23-1: forget the ones that left
+    mCarriedPlayerVec.erase(std::remove(mCarriedPlayerVec.begin(), mCarriedPlayerVec.end(), nullptr),
+                            mCarriedPlayerVec.end());
+}
+
+void CCarrier::releaseRiders()
+{
+    for(auto &carriedPlayer : mCarriedPlayerVec)
+    {
+        if(carriedPlayer && carriedPlayer->pSupportedbyobject == this)
+            carriedPlayer->pSupportedbyobject = nullptr;
+    }
+
+    mCarriedPlayerVec.clear();
+}
+
+void CCarrier::netMoveTo(const int x, const int y)
+{
+    const int dx = x - mNetX;
+    const int dy = y - mNetY;
+
+    // The first time, or too far away: jump there
+    if(!mHasNetPos || std::abs(dx) > (4<<CSF) || std::abs(dy) > (4<<CSF))
+    {
+        mHasNetPos = true;
+        mNetX = x;
+        mNetY = y;
+        moveToForce(GsVec2D<int>(x, y));
+        return;
+    }
+
+    // Glide: each time a quarter of the way
+    const int stepX = (std::abs(dx) < 4) ? dx : dx/4;
+    const int stepY = (std::abs(dy) < 4) ? dy : dy/4;
+
+    mNetX += stepX;
+    mNetY += stepY;
+    moveToForce(GsVec2D<int>(mNetX, mNetY));
+
+    // Only our own Keen: the server moves the others
+    const int mySlot = NetTest_GetMySlot();
+    for(auto &carriedPlayer : mCarriedPlayerVec)
+    {
+        if(!carriedPlayer || carriedPlayer->m_index != mySlot)
+            continue;
+
+        if(!carriedPlayer->pdie && !carriedPlayer->m_jumpdownfromobject)
+            carriedPlayer->processMove(GsVec2D<int>(stepX, stepY));
+    }
 }
 
 
 void CCarrier::draw()
 {
-    // This draw routine also is able to draw a second object in case it is holding one.
     if( dontdraw )
         return;
     
@@ -91,27 +143,8 @@ void CCarrier::draw()
             const int w = Sprite.getWidth();
             const int h = Sprite.getHeight();
 
+            // Paso K23-1: the Keens on top draw themselves (before, they were drawn here with the colours of player 1)
             Sprite.drawSprite( showX, showY, w, h, (255-transluceny) );
-
-            for(auto &carriedPlayer : mCarriedPlayerVec)
-            {
-                if(!carriedPlayer)
-                    continue;
-
-                GsSprite &playSprite = gGraphics.getSprite(mSprVar, carriedPlayer->mSpriteIdx);
-                int distx = carriedPlayer->getXPosition()-getXPosition();
-                int disty = carriedPlayer->getYPosition()-getYPosition();
-
-                distx = (distx>>STC);
-                distx += (playSprite.getXOffset()-Sprite.getXOffset());
-                disty = (disty>>STC);
-                disty += (playSprite.getYOffset()-Sprite.getYOffset());
-
-                const int playW = playSprite.getWidth();
-                const int playH = playSprite.getHeight();
-
-                playSprite.drawSprite( showX+distx, showY+disty, playW, playH );
-            }
         }
         hasbeenonscreen = true;
     }
@@ -120,6 +153,10 @@ void CCarrier::draw()
 std::vector<CSpriteObject*> CCarrier::fetchCarriedPlayer()
 {
     std::vector<CSpriteObject*> carriedSO;
+
+    // Paso K23-1: client: netMoveTo() moves our Keen, not this copy of the platform
+    if(NetTest_GetServerLevel() >= 0)
+        return carriedSO;
 
     for( auto &player : mCarriedPlayerVec)
     {

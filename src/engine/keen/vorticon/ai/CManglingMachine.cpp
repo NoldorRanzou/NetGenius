@@ -63,6 +63,8 @@
 #define RIGHTLEG_MOVE_SPEED   20
 #define RIGHTLEG_WAIT_TIME    40
 
+int NetTest_GetServerLevel();   // Paso K23-3: lives in NetTest.cpp (0 or more = we are a client)
+
 static int sparksleft = 0;
 
 int mortimer_surprisedcount = 0;
@@ -133,6 +135,10 @@ CManglingMachine::~CManglingMachine()
 
 void CManglingMachine::process()
 {
+	// Paso K23-3: client: the server moves the machine and sends us the changed blocks
+	if (NetTest_GetServerLevel() >= 0)
+		return;
+
 	switch(setype)
 	{
 	case SE_MORTIMER_ARM: se_mortimer_arm(); break;
@@ -175,6 +181,9 @@ void CManglingMachine::getTouchedBy(CSpriteObject &theObject)
 
 bool CManglingMachine::isNearby(CSpriteObject &theObject) 
 {     
+	if (NetTest_GetServerLevel() >= 0)   // Paso K23-3: client: the server decides
+		return false;
+
 	if(setype == SE_MORTIMER_SPARK && state == MSPARK_IDLE)
 	{
 		if (mHealthPoints <= 0)

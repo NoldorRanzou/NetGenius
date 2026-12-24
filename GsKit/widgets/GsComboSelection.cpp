@@ -80,9 +80,17 @@ void CGUIComboSelection::cycleOption()
 
 bool CGUIComboSelection::sendEvent(const InpCmd command)
 {
-	if(command == IC_STATUS || command == IC_JUMP)
+	if(command == IC_STATUS || command == IC_JUMP || command == IC_RIGHT)   // Paso K4-48g: RIGHT = next option
 	{
 		cycleOption();
+		return true;
+	}
+	else if(command == IC_LEFT && !mOptionsList.empty())   // Paso K4-48g: LEFT = previous option
+	{
+		if (mOLCurrent == mOptionsList.begin())
+			mOLCurrent = mOptionsList.end();   // from the first one, jump to the last one
+		mOLCurrent--;
+		mpFeatureValue->setText(*mOLCurrent);
 		return true;
 	}
 	return false;

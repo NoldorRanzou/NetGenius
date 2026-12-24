@@ -8,11 +8,16 @@
 
 #include "../CVorticonSpriteObject.h"
 #include "CPlayer.h"
+#include "DMConfig.h"  // Step C5: Deathmatch tuning values
 #include "engine/core/objenums.h"
 #include <vector>
 
 // reference to ../misc.cpp
 unsigned int rnd(void);
+
+// Step F4-7: a bomb explosion waiting to hurt the players around it (read by CPlayGameLevel.cpp)
+struct BombBlast { int x; int y; int owner; int damage; };
+extern std::vector<BombBlast> gBombBlasts;
 
 class CRay : public CVorticonSpriteObject
 {
@@ -33,10 +38,18 @@ public:
 	bool isFlying();
 	void setZapped();
 	void gotZapped();
+	
+	// Paso 160: who fired this shot (OBJ_PLAYER + player number, or something else)
+	object_t getOwnerType() const { return owner.obj_type; }
+	unsigned int getOwnerID() const { return owner.ID; }
 
 	direction_t m_HorDir;
 	direction_t m_VertDir;
 	int m_speed;
+	int mDamage = DM_LASER_DAMAGE;   // Step T2 / C5: health this shot takes in Deathmatch
+	int mDriftY = 0;    // Step T2: up (-) or down (+) drift per frame, for the triple laser
+	bool mIsBomb = false;  // Step F4-4: this shot is a thrown bomb (falls with gravity)
+	int mVelY = 0;         // Step F4-4: bomb vertical speed (negative = going up)
 
 	enum {
 		RAY_STATE_FLY,

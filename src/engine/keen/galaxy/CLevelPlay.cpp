@@ -22,6 +22,7 @@
 
 #include "GalaxyEngine.h"
 #include "common/dialog/CMessageBoxBitmapGalaxy.h"
+extern bool DEATHMATCH;   // Paso K4-48a2: no loading message in Deathmatch
 
 namespace galaxy {
 
@@ -101,8 +102,9 @@ bool CLevelPlay::loadLevel(const int sprVar, const Uint16 level)
 	const std::string level_text = "LEVEL" + itoa(level) + "_LOAD_TEXT";
     const std::string loading_text = gBehaviorEngine.getString(level_text);
 
-    showModalMsgWithBmp( sprVar, loading_text, "KEENTHUMBSUPLOADING",
-                    LEFT, true, nullptr );
+    if (!DEATHMATCH)   // Paso K4-48a2: Deathmatch starts playing at once
+        showModalMsgWithBmp( sprVar, loading_text, "KEENTHUMBSUPLOADING",
+                        LEFT, true, nullptr );
 
     mpMap->drawAll();
 

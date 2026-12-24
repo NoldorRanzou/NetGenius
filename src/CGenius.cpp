@@ -29,7 +29,8 @@
  Commander Genius   2018        Zilem
  Commander Genius   2020        Elias Oenal
  Commander Genius   2020        Gagster
- */
+ NetGenius          2026        Noldor Ranzou (online multiplayer, Deathmatch)
+ */ 
 
 #include "CGeniusEntry.h"
 

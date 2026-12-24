@@ -51,6 +51,7 @@ void CScrub::process()
 		// die if shot
 		if (mHealthPoints <= 0 && state!=SCRUB_DYING )
 		{
+			releaseRiders();   // Paso K23-1: the Keens on top fall down (before, they could stay floating)
 			solid=true;
 			state = SCRUB_DYING;
 			dietimer = 0;
@@ -107,6 +108,9 @@ void CScrub::process()
 
 void CScrub::getTouchedBy(CSpriteObject& theObject)
 {
+    if(state == SCRUB_DYING || state == SCRUB_DEAD)   // Paso K23-1: nobody can ride a dead one
+        return;
+
     CCarrier::getTouchedBy(theObject);
 }
 

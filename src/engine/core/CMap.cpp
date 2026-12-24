@@ -38,6 +38,7 @@ bool CMap::setupEmptyDataPlanes(const unsigned int numScrollingPlanes,
 {
     m_width = width;
     m_height = height;
+    mNetTileChanges.clear();  // NetGenius K4-22: new level, no changes yet
 
     mScrollingPlanes.clear();
 
@@ -348,6 +349,7 @@ bool CMap::setTile(const Uint16 x, const Uint16 y,
     {
         assert(mScrollingPlanes.size() > plane);
         mScrollingPlanes[plane].setMapDataAt(t, x, y);
+        mNetTileChanges[(Uint32(plane) << 28) | (Uint32(y) << 14) | Uint32(x)] = t;  // NetGenius K4-22
         return true;
     }
     else

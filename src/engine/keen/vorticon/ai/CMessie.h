@@ -12,6 +12,7 @@
 #include "CPlayer.h"
 #include <base/GsEvent.h>
 #include <array>
+#include <vector>
 
 
 
@@ -33,7 +34,7 @@ public:
     CMessie(std::shared_ptr<CMap> p_map, Uint32 x, Uint32 y);
     void getTouchedBy(CSpriteObject &theObject) override;
     bool tryMounting(CPlayer &player);
-    bool tryToUnmount();
+    bool tryToUnmount(CPlayer &player);   // Paso K23-3: each rider gets off alone
 
     virtual void pumpEvent(const std::shared_ptr<CEvent> &evPtr) override;
     void process() override;
@@ -61,7 +62,7 @@ private:
 
     int mortimer_swim_amt;
 
-    CPlayer *mounted = nullptr;
+    std::vector<CPlayer*> mRiders;   // Paso K23-3: several Keens can ride at the same time
 };
 
 #endif /* CMESSIE_H_ */

@@ -88,6 +88,16 @@ public:
         return mCamlead;
     }
 
+    // Network: makes the camera follow player "id"
+    static void setLead(const int id)
+    {
+        if (mCamlead != id)
+        {
+            mCamlead = id;
+            mCamLeadChange = true;  // Jump to the new player
+        }
+    }
+
     static void resetCamLead()
     {
         mCamlead = 0;

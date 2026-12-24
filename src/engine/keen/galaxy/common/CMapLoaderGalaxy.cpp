@@ -25,6 +25,123 @@
 
 #include <fstream>
 
+std::string NetTest_GetDownloadedLevel(int level);   // Paso K4-72a: lives in NetTest.cpp ("" = use our own GAMEMAPS)
+
+// Paso K4-48e1: "Keen start" marks found in the level (Deathmatch spawn points)
+int gK4SpawnCount = 0;
+int gK4SpawnTileX[32] = {0};
+int gK4SpawnTileY[32] = {0};
+int gK4SpawnDir[32] = {0};   // 1 = facing right, -1 = facing left
+
+extern bool DEATHMATCH;   // Paso K4-51a: true = Deathmatch
+extern bool gMonsters;    // Paso K4-51a: the MONSTERS option (lives in CVorticonMapLoader.cpp)
+#include "engine/keen/galaxy/common/ai/CSpriteItem.h"   // Paso K4-60b
+#include "engine/keen/galaxy/res/NetKeenGfx.h"          // Paso K4-60b: bomb pictures
+extern int gNetKeenSpriteBase;                          // Paso K4-60b: lives in CEGAGraphicsGalaxy.cpp
+extern bool gNetKeenPack;                               // Paso K4-76a: lives in CEGAGraphicsGalaxy.cpp
+#include "engine/keen/galaxy/common/ai/Autogun.h"       // Paso K4-77b: turrets
+#include "engine/keen/galaxy/common/ai/platforms.h"     // Paso K4-77b: platforms that follow arrows
+
+// Paso K4-77b: the maps of NetKeen use the numbers of Keen 5 for turrets and special platforms
+// (in Keen 4 the same numbers are other things). Returns nullptr if the number is none of them.
+static CGalaxySpriteObject *K4_NetKeenObject(std::shared_ptr<CMap> map, const int id, const int x, const int y)
+{
+    static const direction_t horDir[4] = {CENTER, RIGHT, CENTER, LEFT};   // order: up, right, down, left
+    static const direction_t verDir[4] = {UP, CENTER, DOWN, CENTER};
+    static const int dart[4] = {256, 260, 258, 262};                      // the darts of Keen 4
+    const int plat = 0x316A;                                              // the platform of Keen 4
+
+    if (id >= 45 && id <= 56)            // turrets
+    {
+        const int d = (id - 45) % 4;
+        return new galaxy::AutoShot(map, id, x, y, horDir[d], verDir[d], dart[d], 0);
+    }
+    if (id >= 36 && id <= 39)            // platforms that follow the arrows (red)
+        return new galaxy::CVarPlatform(map, id, x, y, horDir[id - 36], verDir[id - 36], plat, 0);
+    if (id >= 80 && id <= 83)            // platforms that follow the arrows (purple)
+        return new galaxy::CVarPlatform(map, id, x, y, horDir[id - 80], verDir[id - 80], plat, 0);
+    if (id == 40)                        // the one that runs away from you
+        return new galaxy::CPlatformMoveAway(map, id, x, y, CENTER, LEFT, plat, 0);
+    if (id == 84 || id == 86)            // up and down (purple)
+        return new galaxy::CPlatformVertical(map, id, x, y, id == 84 ? UP : DOWN, plat, 0);
+    if (id == 85 || id == 87)            // left and right (purple)
+        return new galaxy::CPlatformHorizontal(map, id, id == 85 ? RIGHT : LEFT, x, y, plat, 0);
+    return nullptr;
+}
+
+// Paso K4-51a: Keen 4: true = this map mark is a creature (not a platform, item, trap or friend)
+static bool K4_IsMonster(const int foeID)
+{
+    return foeID == 0x05 ||                       // Berkeloid
+           (foeID >= 0x07 && foeID <= 0x18) ||    // Wormmouth ... Sprite
+           (foeID >= 0x2B && foeID <= 0x34) ||    // the same ones, for NORMAL and HARD
+           foeID == 0x4A ||                       // Arachnut (HARD)
+           foeID == 0x4D || foeID == 0x4E ||      // Blue bird (NORMAL and HARD)
+           foeID == 0x57 || foeID == 0x58;        // Dopefish (NORMAL and HARD)
+}
+
+// Paso K56-1: the same for Keen 5 (turrets, platforms and fuses are not creatures)
+static bool K5_IsMonster(const int foeID)
+{
+    return (foeID >= 0x04 && foeID <= 0x18) ||    // Sparky, mine, Slicestar, Robo Red, Spirogrip
+           (foeID >= 0x2A && foeID <= 0x2C) ||    // Ampton
+           (foeID >= 0x47 && foeID <= 0x4F) ||    // Volteface, Shelly, Spindred
+           (foeID >= 0x58 && foeID <= 0x5A) ||    // Shikadi Master
+           (foeID >= 0x63 && foeID <= 0x6B) ||    // Shikadi, Shockshund, Sphereful
+           foeID == 0x7C;                         // Korath inhabitant
+}
+
+// Paso K56-1: and for Keen 6
+static bool K6_IsMonster(const int foeID)
+{
+    return (foeID >= 0x04 && foeID <= 0x0E) ||    // Bloog, Blooglet
+           foeID == 0x12 || foeID == 0x13 ||      // Fleex
+           foeID == 0x2A || foeID == 0x2B ||      // Bobba
+           (foeID >= 0x2F && foeID <= 0x34) ||    // Nospike, Gik
+           (foeID >= 0x46 && foeID <= 0x48) ||    // Orbatrix
+           (foeID >= 0x4A && foeID <= 0x57) ||    // Bip ship, Flect, Blorb, Ceilick, Blooguard
+           (foeID >= 0x66 && foeID <= 0x68) ||    // Babobba
+           foeID == 0x6C;                         // Bip
+}
+
+// Paso K56-1: Keen 5 and Keen 6 in Deathmatch: which NetKeen item goes in the place of this map mark?
+// Returns its picture, 0 = the mark is not one of ours, -1 = leave the place empty.
+// "turn" counts the 5000 point items: triple laser, shield, double damage, triple laser...
+static int K56_ItemOfMark(const int ep, const int foeID, int &turn)
+{
+    static const int turnPics[3] = { NK_SPR_TRIPLE, NK_SPR_SHIELD, NK_SPR_DOUBLE };
+
+    switch (foeID)
+    {
+    // Marks for new maps, the same in both games
+    case 210: return NK_SPR_ICON1;
+    case 211: return NK_SPR_TRIPLE;
+    case 212: return NK_SPR_RAPID;
+    case 213: return NK_SPR_SHIELD;
+    case 214: return NK_SPR_DOUBLE;
+
+    // Things that the maps of the game already have
+    case 0x43: return NK_SPR_ICON1;             // extra life: bombs
+    case 0x45: return NK_SPR_RAPID;             // emergency gun: rapid laser
+    case 0x42: return turnPics[(turn++) % 3];   // 5000 points
+    default: break;
+    }
+
+    if (ep == 5)
+    {
+        if (foeID == 0x46) return NK_SPR_SHIELD;   // the keycard
+        if (foeID == 0x29) return -1;              // fuses and QED: they would end the level
+    }
+    else if (ep == 6)
+    {
+        if (foeID == 0x63) return NK_SPR_TRIPLE;   // hook, sandwich and rocket card: they would end the level
+        if (foeID == 0x64) return NK_SPR_SHIELD;
+        if (foeID == 0x65) return NK_SPR_DOUBLE;
+        if (foeID == 0x18) return -1;              // Molly: she would end the game
+    }
+    return 0;
+}
+
 namespace galaxy
 {
 
@@ -249,7 +366,22 @@ bool CMapLoaderGalaxy::loadMap(std::shared_ptr<CMap> &map, Uint8 level)
     std::string gamemapfile = gKeenFiles.gamemapsFilename;
 
     std::ifstream MapFile;
-    if(!OpenGameFileR(MapFile,
+    // Paso K4-72a: Client: the server has another version of this level and we downloaded it: load that one
+    const std::string downloaded = (level > 0) ? NetTest_GetDownloadedLevel(level) : std::string();
+    if(!downloaded.empty())
+    {
+        MapFile.open(downloaded, std::ios::binary);
+        const int low  = MapFile.get();      // the first 2 bytes are the key of the compression
+        const int high = MapFile.get();
+        magic_word = word(low | (high << 8));
+        level_offset = 2;                    // the level starts right after them
+        if(!MapFile)
+        {
+            gLogging.textOut("Error while opening the downloaded level");
+            return false;
+        }
+    }
+    else if(!OpenGameFileR(MapFile,
                       getResourceFilename(gamemapfile,path,true,false), std::ios::binary))
     {
         gLogging.ftextOut("Error while trying to open the \"%s\" file!", gamemapfile.c_str() );
@@ -402,18 +534,121 @@ void CMapLoaderGalaxy::spawnFoes(std::shared_ptr<CMap> &map)
     map->mNumFuses = 0;
     map->mFuseInLevel = false;
 	data_ptr = start_data;
+    gK4SpawnCount = 0;   // Paso K4-48e1: new map, no marks yet
+    int itemTurn = 0;    // Paso K56-1: which NetKeen item comes next
 
 	for(size_t y=0 ; y<height ; y++)
 	{
 		for(size_t x=0 ; x<width ; x++)
 		{
-            const int foeID = *data_ptr++;
+            int foeID = *data_ptr++;
+
+            // Paso K4-76a: in the maps of NetKeen the numbers 1 to 4 are all starting points: look to the middle of the map
+            if (gNetKeenPack && map->getLevel() > 0 && foeID >= 1 && foeID <= 4)
+                foeID = (x < size_t(width / 2)) ? 1 : 2;
 
             // Skip unused 0 foe id, as an optimisation.
             if(foeID == 0)
                 continue;
 
+            // Paso K4-48e1: remember every "Keen start" mark (1 = right, 2 = left)
+            if ((foeID == 0x01 || foeID == 0x02) && gK4SpawnCount < 32)
+            {
+                gK4SpawnTileX[gK4SpawnCount] = int(x);
+                gK4SpawnTileY[gK4SpawnCount] = int(y);
+                gK4SpawnDir[gK4SpawnCount] = (foeID == 0x01) ? 1 : -1;
+                gK4SpawnCount++;
+            }
+
+            // Paso K4-77b: turrets and special platforms of the maps of NetKeen
+            if (gNetKeenPack && map->getLevel() > 0)
+            {
+                std::shared_ptr<CGalaxySpriteObject> special(K4_NetKeenObject(map, foeID, x<<CSF, y<<CSF));
+                if (special)
+                {
+                    m_ObjectPtr.push_back(special);
+                    continue;
+                }
+            }
+
+            // Paso K56-1: Keen 5 and Keen 6 in Deathmatch: NetKeen items and MONSTERS OFF
+            const int galaxyEp = gKeenFiles.exeFile.getEpisode();
+            if (DEATHMATCH && (galaxyEp == 5 || galaxyEp == 6) && map->getLevel() > 0)
+            {
+                const int picture = K56_ItemOfMark(galaxyEp, foeID, itemTurn);
+                if (picture > 0)
+                {
+                    std::shared_ptr<CGalaxySpriteObject> item(
+                        new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + picture, 0));
+                    m_ObjectPtr.push_back(item);
+                }
+                if (picture != 0)
+                    continue;
+
+                if (!gMonsters && (galaxyEp == 5 ? K5_IsMonster(foeID) : K6_IsMonster(foeID)))
+                {
+                    // A Blooglet that carries a gem: leave the gem in its place, a door needs it
+                    if (galaxyEp == 6 && foeID >= 0x0B && foeID <= 0x0E)
+                    {
+                        std::shared_ptr<CGalaxySpriteObject> gem( addFoe(map, foeID + 0x2E, x<<CSF, y<<CSF) );
+                        if (gem)
+                            m_ObjectPtr.push_back(gem);
+                    }
+                    continue;
+                }
+            }
+
+            // Paso K4-51a: Deathmatch with MONSTERS OFF: leave the creatures out of the level
+            if (DEATHMATCH && !gMonsters && gKeenFiles.exeFile.getEpisode() == 4 && K4_IsMonster(foeID))
+                continue;
+
+            // Paso K4-61a: Deathmatch: the council member (number 4) is the triple laser
+            if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && foeID == 4)
+            {
+                std::shared_ptr<CGalaxySpriteObject> item(
+                    new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + NK_SPR_TRIPLE, 0));
+                m_ObjectPtr.push_back(item);
+                continue;
+            }
+
+            // Paso K4-62a: Deathmatch: the emergency gun (number 34) is the rapid laser
+            if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && foeID == 34)
+            {
+                std::shared_ptr<CGalaxySpriteObject> item(
+                    new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + NK_SPR_RAPID, 0));
+                m_ObjectPtr.push_back(item);
+                continue;
+            }
+
+            // Paso K4-63a: Deathmatch: Princess Lindsey (number 6) is the shield
+            if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && foeID == 6)
+            {
+                std::shared_ptr<CGalaxySpriteObject> item(
+                    new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + NK_SPR_SHIELD, 0));
+                m_ObjectPtr.push_back(item);
+                continue;
+            }
+
+            // Paso K4-64a: Deathmatch: the wetsuit (number 35) is the double damage
+            if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && foeID == 35)
+            {
+                std::shared_ptr<CGalaxySpriteObject> item(
+                    new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + NK_SPR_DOUBLE, 0));
+                m_ObjectPtr.push_back(item);
+                continue;
+            }
+
+            // Paso K4-60b: Deathmatch: number 70 (the bomb of the NetKeen maps) and the extra life are bombs
+            if (DEATHMATCH && gKeenFiles.exeFile.getEpisode() == 4 && (foeID == 70 || foeID == 67))
+            {
+                std::shared_ptr<CGalaxySpriteObject> bomb(
+                    new CSpriteItem(map, foeID, x<<CSF, y<<CSF, gNetKeenSpriteBase + NK_SPR_ICON1, 0));
+                m_ObjectPtr.push_back(bomb);
+                continue;
+            }
+
             if(x==39 && y==21)
+            
             {
                 printf("Test");
             }
@@ -479,6 +714,7 @@ void CMapLoaderGalaxy::spawnFoes(std::shared_ptr<CMap> &map)
         }
     }
 
+    gLogging.textOut("K4 spawn marks found: " + itoa(gK4SpawnCount) + "<br>");   // Paso K4-48e1
 }
 
 }

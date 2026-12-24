@@ -41,6 +41,12 @@ struct AddPointsToAllPlayers : CEvent
     AddPointsToAllPlayers( const int points ) :
                       mPoints( points ) {}
 };
+
+// Paso K4-44d: cheats per player (NetTest.cpp)
+bool Cheat_God(int p);
+bool Cheat_Jump(int p);
+bool Cheat_Noclip(int p);
+
 ///
 // Class definition starts here!
 ///

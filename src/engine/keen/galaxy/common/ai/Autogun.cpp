@@ -3,6 +3,13 @@
 
 #include <base/interface/property_tree/property_tree.h>
 #include <engine/core/CBehaviorEngine.h>
+#include <algorithm>
+
+extern bool DEATHMATCH;           // Paso K4-77b
+extern bool gNetKeenPack;         // Paso K4-77b: true = maps of NetKeen; lives in CEGAGraphicsGalaxy.cpp
+extern int gHudHealth[8];         // Paso K4-77b: health of each player; lives in CHUD.cpp
+bool NetDM_IsShielded(int idx);   // Paso K4-77b: lives in CMapPlayGalaxy.cpp
+int NetTest_GetServerLevel();     // Paso K4-77b: -1 = we are not a client
 
 namespace galaxy
 {  
@@ -139,6 +146,26 @@ void AutoShot::getTouchedBy(CSpriteObject &theObject)
     
     if(CPlayerBase *Player = dynamic_cast<CPlayerBase*>(&theObject))
     {
+        // Paso K4-77b: maps of NetKeen: a turret takes 60 points of health, and its shot ends there
+        const int victim = Player->getPlayerIdx();
+        if(gNetKeenPack && DEATHMATCH && victim >= 0 && victim < 8)
+        {
+            if(NetTest_GetServerLevel() >= 0 || Player->mDying)
+                return;   // clients: the server decides
+            if(!NetDM_IsShielded(victim))
+            {
+                gHudHealth[victim] -= 60;
+                if(gHudHealth[victim] <= 0)
+                {
+                    Player->kill(false);
+                    if(!Player->mDying)
+                        gHudHealth[victim] = 1;   // could not die now (entering a door)
+                }
+            }
+            playSound(GameSound::SHOT_HIT);
+            setWaitStatus();
+            return;
+        }
         Player->kill(false);
     }
 }

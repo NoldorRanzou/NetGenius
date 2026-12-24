@@ -50,13 +50,16 @@ struct FinishedLoadingResources : CEvent {};
 // Invoked when New Game -> Players selected -> Difficulty selected
 struct StartNewGameEvent : CEvent
 {
-    StartNewGameEvent(const Difficulty difficulty,
-                      const int startLevel = -1) :
+     StartNewGameEvent(const Difficulty difficulty,
+                      const int startLevel = -1,
+                      const bool deathmatch = false) :
         mDifficulty(difficulty),
-        mStartLevel(startLevel) {}
+        mStartLevel(startLevel),
+        mDeathmatch(deathmatch) {}
 
     const Difficulty mDifficulty = EASY;
     const int mStartLevel = -1;
+    const bool mDeathmatch = false; // true = Deathmatch, false = Coop
 };
 
 

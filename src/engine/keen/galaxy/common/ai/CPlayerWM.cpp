@@ -29,6 +29,48 @@
 
 const int TIME_TO_WAVE = 400;
 
+bool K4_MayEnterLevel();   // Paso K4-73d: lives in CPlayGameGalaxy.cpp
+
+// Paso K5-2a: lifts and teleporters of the world map, online
+int NetTest_GetServerLevel();                  // these live in NetTest.cpp
+int NetTest_GetServerStartResult();
+int NetTest_GetMySlot();
+int NetTest_GetPlayerPing(int slot);
+bool NetTest_IsDedicated();
+void NetTest_SendGemPlaced(int tx, int ty);    // "I used the thing at this place"
+void NetWM_IJump(int milliseconds);            // these live in CMapPlayGalaxy.cpp
+void NetWM_EverybodyJumps();
+
+// Is this Keen only a copy of somebody who plays on another PC? (that PC decides when he takes a lift)
+static bool WM_IsCopy(const int idx)
+{
+    if (NetTest_GetServerLevel() >= 0)
+        return idx != NetTest_GetMySlot();
+    return NetTest_GetServerStartResult() == 1 && (idx != 0 || NetTest_IsDedicated()) &&
+           NetTest_GetPlayerPing(idx) >= 0;
+}
+
+// Draws a lift of Keen 5: step 0 = closed ... 5 = open. x, y = its lower right block.
+// The pictures of the 6 steps are in the upper left corner of the world map. False = they are not there.
+bool K5_SetLift(CMap &map, const int x, const int y, const int step)
+{
+    if (gBehaviorEngine.getEpisode() != 5 || x < 1 || y < 1 || step < 0 || step > 5 ||
+        map.at(0, 0, 1) == 0 || map.at(10, 0, 1) == 0)
+        return false;
+    for (int dy = 0; dy < 2; dy++)
+        for (int dx = 0; dx < 2; dx++)
+            map.setTile(x - 1 + dx, y - 1 + dy, map.at(step*2 + dx, dy, 1), true, 1);
+    return true;
+}
+static int sLiftX[8] = {0}, sLiftY[8] = {0};   // where each Keen got into the lift
+
+// Paso K6-1: Keen 6: something carries this Keen over the map: 0 = nothing, 1 = the rocket (or the server), 2 = the satellite
+extern int gWMCarried[8];          // lives in CMapPlayGalaxy.cpp
+// Paso K6-1: Keen 6: the rope is already on the mountain: every Keen may climb
+static bool sTeamRope = false;
+bool K6_HasRope()               { return sTeamRope; }
+void K6_SetRope(const bool on)  { sTeamRope = on; }
+
 namespace galaxy {
 
 CPlayerWM::CPlayerWM(std::shared_ptr<CMap> pMap,
@@ -60,6 +102,10 @@ CPlayerBase(pMap, foeID, x, y,
 
     performCollisions();
     mProcessPtr = &CPlayerWM::processMoving;
+
+    sTeamRope = false;   // Paso K6-1: a new game begins
+    if (playerIdx >= 0 && playerIdx < 8)
+        gWMCarried[playerIdx] = 0;
 }
 
 
@@ -206,6 +252,7 @@ void CPlayerWM::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
 
         if(ev->teleport)
         {
+            NetWM_EverybodyJumps();   // Paso K5-2a: the clients must come here too
             // Find the spot of the teleportation destination
             // TODO: This part is only meant for Episode 5. We should catch exception
             // Whenever another episode tries to trigger this call.
@@ -249,6 +296,19 @@ void CPlayerWM::process()
 {
     if(mpMap->locked())
         return;
+
+    // Paso K6-1: he travels in the rocket: his keys do nothing
+    if (mPlayerIdx >= 0 && mPlayerIdx < 8 && gWMCarried[mPlayerIdx] == 1)
+    {
+        processCamera();
+        return;
+    }
+    if (gBehaviorEngine.numPlayers() > 1)   // one rope is enough for everybody
+    {
+        if (mUsedGrapplingHook)
+            sTeamRope = true;
+        mUsedGrapplingHook = sTeamRope;
+    }
 
     processInput();
 
@@ -338,7 +398,7 @@ void CPlayerWM::processMoving()
 
     // This will make Keen climb in
     direction_t climbDir;
-    if( checkforClimbing(climbDir) )
+    if( !WM_IsCopy(mPlayerIdx) && checkforClimbing(climbDir) )   // Paso K6-1: the copies only follow
     {
         // Check if Keen has a hook, but
         if(!mUsedGrapplingHook)
@@ -347,6 +407,8 @@ void CPlayerWM::processMoving()
             {
                 m_Inventory.Item.m_special.hook--;
                 mUsedGrapplingHook = true;
+                sTeamRope = true;                                                    // Paso K6-1
+                NetTest_SendGemPlaced(getXMidPos()>>CSF, getYMidPos()>>CSF);         // the server puts the rope there
 
                 int x = getXMidPos();
                 int y = getYMidPos();
@@ -360,7 +422,8 @@ void CPlayerWM::processMoving()
                 else
                     y = (y+climbDir)<<CSF;
 
-                spawnObj(new CRope(mpMap, x, y));
+                if (NetTest_GetServerLevel() < 0)   // Paso K6-1: a client sees the rope of the server
+                    spawnObj(new CRope(mpMap, x, y));
                 playSound(GameSound::ROPE_THROW);
             }
             else
@@ -385,7 +448,7 @@ void CPlayerWM::processMoving()
     }
 
     // In Episode 5 and 6 there are teleporters. Verify those teleporters and elevators
-    if(gBehaviorEngine.getEpisode() >= 5)
+    if(gBehaviorEngine.getEpisode() >= 5 && !WM_IsCopy(mPlayerIdx))   // Paso K5-2a
         verifyTeleportation();
 
     // Normal walking
@@ -482,7 +545,7 @@ void CPlayerWM::processMoving()
 #endif
 
         // Try to start a level
-        if( mPlaycontrol[PA_JUMP] )
+        if( mPlaycontrol[PA_JUMP] && K4_MayEnterLevel() )   // Paso K4-73d
         {
             // start the level
             startLevel(object);
@@ -647,6 +710,15 @@ void CPlayerWM::verifyTeleportation()
         if(isElevator)
         {
             mProcessPtr = &CPlayerWM::processEnteringElevator;
+
+            // Paso K5-2a: remember this lift, and tell the server that we take it
+            if (mPlayerIdx >= 0 && mPlayerIdx < 8)
+            {
+                sLiftX[mPlayerIdx] = x >> CSF;
+                sLiftY[mPlayerIdx] = y >> CSF;
+            }
+            NetTest_SendGemPlaced(x >> CSF, y >> CSF);
+            NetWM_IJump(12000);
         }
         else // ... make him move until teleporter hides him.
         {
@@ -720,10 +792,13 @@ void CPlayerWM::processClosingElevator()
         elevator_close_timer = 0;
 
         // Make the player close the elevator
-        mpMap->setTile(x, y, tile1-2, true);
-        mpMap->setTile(x-1, y, tile2-2, true);
-        mpMap->setTile(x-1, y-1, tile3-2, true);
-        mpMap->setTile(x, y-1, tile4-2, true);
+        if (!K5_SetLift(*mpMap, x, y, elevator_frames-1))   // Paso K5-2a
+        {
+            mpMap->setTile(x, y, tile1-2, true);
+            mpMap->setTile(x-1, y, tile2-2, true);
+            mpMap->setTile(x-1, y-1, tile3-2, true);
+            mpMap->setTile(x, y-1, tile4-2, true);
+        }
 
         playSound(GameSound::ELEVATOR_OPEN);
 
@@ -816,10 +891,13 @@ void CPlayerWM::processOpeningElevator()
         elevator_close_timer = 0;
 
         // Make the player close the elevator
-        mpMap->setTile(x,   y,   curTile[0] + prop0.nextTile, true);
-        mpMap->setTile(x-1, y,   curTile[1] + prop1.nextTile, true);
-        mpMap->setTile(x-1, y-1, curTile[2] + prop2.nextTile, true);
-        mpMap->setTile(x,   y-1, curTile[3] + prop3.nextTile, true);
+        if (!K5_SetLift(*mpMap, x, y, 6-elevator_frames))   // Paso K5-2a
+        {
+            mpMap->setTile(x,   y,   curTile[0] + prop0.nextTile, true);
+            mpMap->setTile(x-1, y,   curTile[1] + prop1.nextTile, true);
+            mpMap->setTile(x-1, y-1, curTile[2] + prop2.nextTile, true);
+            mpMap->setTile(x,   y-1, curTile[3] + prop3.nextTile, true);
+        }
 
         playSound(GameSound::ELEVATOR_OPEN);
 
@@ -829,6 +907,11 @@ void CPlayerWM::processOpeningElevator()
         {
             // make him visible
             dontdraw = false;
+
+            // Paso K5-2a: with friends, the lift he left opens again: if not, they could never follow him
+            if (gBehaviorEngine.numPlayers() > 1 && mPlayerIdx >= 0 && mPlayerIdx < 8 && sLiftX[mPlayerIdx] > 0)
+                K5_SetLift(*mpMap, sLiftX[mPlayerIdx], sLiftY[mPlayerIdx], 5);
+            NetWM_IJump(4000);
 
             target.y += (1<<CSF);
 
@@ -981,6 +1064,7 @@ void CPlayerWM::processEnteringTeleporter()
 void CPlayerWM::processWarpInTeleporter()
 {
     // Move the player to the target directly
+    NetWM_IJump(4000);   // Paso K5-2a
     GsVec2D<int> new_pos(target);
     moveToForce(target);
     new_pos.x += ((m_BBox.x2-m_BBox.x1)/2);
@@ -1063,6 +1147,10 @@ void CPlayerWM::processLeavingTeleporter()
  */
 void CPlayerWM::startLevel(Uint16 object)
 {
+    // Paso K23-4: online, only the server starts a level; the clients follow it (see K4-9 in CPlayGameGalaxy.cpp)
+    if (NetTest_GetServerLevel() >= 0)
+        return;
+
     int x, y;
     int level = object - 0xC000;
 

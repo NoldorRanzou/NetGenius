@@ -129,6 +129,17 @@ public:
     void refresh() override;
 };
 
+// Online config Part (chat, spectator keys) - Paso 182a2
+class CControlSettingsOnline : public CControlSettingsBaseWithMapping
+{
+public:
+    CControlSettingsOnline(const int selectedPlayer,
+                            const Style &style) :
+        CControlSettingsBaseWithMapping(selectedPlayer, style) {}
+
+    void refresh() override;
+};
+
 
 // Load Presets
 class CControlSettingsLoadPreset : public CControlSettingsBase

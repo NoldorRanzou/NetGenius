@@ -29,6 +29,9 @@ public:
 
     void draw();
 
+    // Paso K4-77b: Client: the server's platform is here and goes this way: find again the next block of the path
+    void netAim(const int dirX, const int dirY);
+
     void deserialize(CSaveGameController &savedGame);
 
     void serialize(CSaveGameController &savedGame);
@@ -39,6 +42,8 @@ public:
 
 private:
     bool drawGik = false;
+
+    bool mNetAimed = false;   // Paso K4-77b: true = this copy follows the server's platform
 
     int m_GikSprite;
 	

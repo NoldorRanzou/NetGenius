@@ -33,6 +33,9 @@
 // Network update (defined in NetTest.cpp)
 void NetTest_Update();
 
+// true while the player is writing text in a menu (used by Player Setup)
+bool gTypingText = false;
+
 std::string getArgument( int argc, char *argv[], const std::string& text )
 {
     std::string argument;
@@ -236,6 +239,15 @@ void GsApp::ponder(const float deltaT)
     // Check the network mailbox every logic cycle
     NetTest_Update();
 
+    // While the player writes text, the menu reads the keyboard FIRST,
+    // so the game cannot steal the letters
+    const bool menuFirst = gTypingText;
+
+    if(menuFirst)
+    {
+        gMenuController.ponder(deltaT);
+    }
+
     // Process the game control object if no effects are being processed
     if(mpCurEngine)
     {
@@ -245,7 +257,10 @@ void GsApp::ponder(const float deltaT)
     // Apply graphical effects if any. It does not render, it only prepares for the rendering task.
     gEffectController.run(deltaT);
 
-    gMenuController.ponder(deltaT);
+    if(!menuFirst)
+    {
+        gMenuController.ponder(deltaT);
+    }
 }
 
 void GsApp::render()
@@ -307,7 +322,7 @@ void GsApp::runMainCycleNonThreaded()
     {
         const float logicLatency = gTimer.LogicLatency();
 
-        const  bool vsyncEnabled = gVideoDriver.isVsync();
+        const  bool vsyncEnabled = false; // Always the same movement speed.
 
         curr = timerTicks();
 

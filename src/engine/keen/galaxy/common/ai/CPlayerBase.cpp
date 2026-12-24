@@ -14,8 +14,96 @@
 #include <base/audio/Audio.h>
 #include <engine/core/CBehaviorEngine.h>
 #include <fileio/KeenFiles.h>
+#include <base/GsLogging.h>  // Test K4-17
+int NetTest_GetServerLevel();  // Test K4-17: lives in NetTest.cpp (-1 if we are not a client)
 #include "../../common/dialog/CMessageBoxBitmapGalaxy.h"
+int NetTest_GetServerLevel();        // Paso K4-33: lives in NetTest.cpp
+int NetTest_GetServerStartResult();  // Paso K4-33
+int NetTest_GetMySlot();             // Paso K4-33
+bool NetDM_IsShielded(int idx);      // Paso K4-48d2: lives in CMapPlayGalaxy.cpp
+bool Cheat_God(int p);               // Paso K4-44b: lives in NetTest.cpp
+// Paso K4-59b: Deathmatch: point items give health instead of points. False = not Deathmatch (give the points)
+#include "engine/keen/vorticon/ai/DMConfig.h"
+#include <algorithm>
+extern bool DEATHMATCH;
+extern int gHudHealth[8];   // lives in CHUD.cpp
+bool K4_HealItem(int idx, int points)
+{
+    if (!DEATHMATCH)
+        return false;
+    if (idx < 0 || idx >= 8 || NetTest_GetServerLevel() >= 0 || gHudHealth[idx] <= 0)
+        return true;   // a client only waits for the server's number; a dead Keen is not healed
+    const int heal = (points >= 5000) ? DM_HEAL_ITEM10
+                   : (points >= 2000) ? DM_HEAL_2000
+                   : (points >= 1000) ? DM_HEAL_ITEM9
+                   : (points >= 500)  ? DM_HEAL_ITEM6
+                   : (points >= 200)  ? DM_HEAL_ITEM8 : DM_HEAL_ITEM7;
+    gHudHealth[idx] = std::min(DM_HEALTH_MAX + 0, gHudHealth[idx] + heal);
+    return true;
+}
 
+// Paso K4-57b: Deathmatch: picked-up items come back after a while (the RESPAWN option)
+#include <vector>
+#include <SDL.h>
+extern bool DEATHMATCH;
+extern int gItemRespawnMs;   // lives in CPlayerItems.cpp (0 = never)
+struct K4RespawnItem { int level; bool isSprite; int x, y, pic; Uint16 foe; int sprVar; Uint32 when; };
+static std::vector<K4RespawnItem> sK4Items;
+
+// Paso K4-61a: special laser of each player: 0 = normal, 1 = triple, 2 = rapid; and how many special shots are left
+int gK4LaserType[8] = {0};
+int gK4LaserShots[8] = {0};
+
+// Server or local game: remember an item that was just picked up
+void K4Items_Save(int level, bool isSprite, int x, int y, int pic, int foe, int sprVar)
+{
+    // Paso K4-77c: the gems always come back (1 minute, like NetKeen, if RESPAWN is off)
+    const bool isGem = isSprite && foe >= 57 && foe <= 60;
+    const int waitMs = (isGem && gItemRespawnMs <= 0) ? 60000 : gItemRespawnMs;
+    if (!DEATHMATCH || waitMs <= 0 || NetTest_GetServerLevel() >= 0)
+        return;
+    for (auto &it : sK4Items)
+        if (it.level == level && it.isSprite == isSprite && it.x == x && it.y == y)
+            return;   // already in the list
+    sK4Items.push_back({level, isSprite, x, y, pic, (Uint16)foe, sprVar,
+                        SDL_GetTicks() + (Uint32)waitMs});
+}
+
+// A new game: forget the list
+void K4Items_Clear()
+{
+    sK4Items.clear();
+}
+
+// Every frame: put back the items whose time has come
+void K4Items_Update(std::shared_ptr<CMap> map)
+{
+    static Uint32 lastRun = 0;
+    const Uint32 now = SDL_GetTicks();
+    const Uint32 gap = now - lastRun;
+    if (lastRun != 0 && gap > 500)   // the game was paused: the items wait too
+        for (auto &it : sK4Items)
+            it.when += gap;
+    lastRun = now;
+
+    for (size_t k = 0; k < sK4Items.size(); )
+    {
+        const K4RespawnItem it = sK4Items[k];
+        if (it.level == map->getLevel() && now < it.when)
+        {
+            k++;
+            continue;
+        }
+        sK4Items.erase(sK4Items.begin() + k);
+        if (it.level != map->getLevel())
+            continue;   // from another level: just forget it
+        if (it.isSprite)
+            spawnObj(new galaxy::CSpriteItem(map, it.foe, it.x, it.y, it.pic, it.sprVar));
+        else if (map->at(it.x, it.y, 1) == 0)
+            map->setTile(it.x, it.y, it.pic, true, 1);
+        gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] K4 item is back\n");
+    }
+}
 
 namespace galaxy {
 
@@ -198,6 +286,19 @@ void CPlayerBase::processExiting()
 {
     Uint32 x = getXMidPos();
     Uint32 y = getYMidPos();
+    
+    // Paso K4-67b: Deathmatch: the sides of the map are walls, nobody leaves the level
+    if (DEATHMATCH)
+    {
+        const int leftEdge = 2<<CSF;
+        const int rightEdge = int(mpMap->m_width-2)<<CSF;
+        if (int(x) < leftEdge)
+            moveToForce(getXPosition() + (leftEdge - int(x)), getYPosition());
+        else if (int(x) > rightEdge)
+            moveToForce(getXPosition() - (int(x) - rightEdge), getYPosition());
+        return;
+    }
+    
     if( (((mpMap->m_width-2)<<CSF) < x || (2<<CSF) > x)  || ((2<<CSF) > y) )
       // If player leaves boundary, except for the lower part, which death
     {
@@ -264,6 +365,9 @@ bool CPlayerBase::calcVisibility()
 
 void CPlayerBase::moveOtherPlayersTo(const GsVec2D<int> &target)
 {
+// Paso K4-59c: online (or in Deathmatch) everybody has his own screen: only the Keen in the door travels
+    if (DEATHMATCH || NetTest_GetServerLevel() >= 0 || NetTest_GetServerStartResult() == 1)
+        return;
     gEventManager.add( new EventMoveAllPlayersBut(this->getPlayerIdx(), target) );
 }
 
@@ -444,7 +548,7 @@ void CPlayerBase::processLevelMiscFlagsCheck()
     const int tileIDr = mpMap->getPlaneDataAt(1, l_x+l_w, (l_y+l_h)+(1<<STC));
     if(Tile[tileIDl].bup == 9 && Tile[tileIDr].bup == 9 )
     {
-        if(!gBehaviorEngine.mCheatmode.god)
+        if(!Cheat_God(mPlayerIdx))
         {
             kill(true);
         }
@@ -467,10 +571,12 @@ void CPlayerBase::processLevelMiscFlagsCheck()
 
       const int lc_x = l_x>>CSF;
       const int lc_y = l_y>>CSF;
+    K4Items_Save(mpMap->getLevel(), false, lc_x, lc_y, mpMap->at(lc_x, lc_y, 1), 0, 0);   // Paso K4-57b
       mpMap->setTile( lc_x, lc_y, 0, true, 1 );
       CItemEffect *iEffect = new CItemEffect(mpMap, 0, lc_x<<CSF, lc_y<<CSF, dropanimation_sprite, ANIMATE);
       spawnObj( iEffect );
-      m_Item.m_drops++;
+      if (!K4_HealItem(mPlayerIdx, 100))   // Paso K4-77d: Deathmatch: +5 health, like NetKeen
+        m_Item.m_drops++;
 
       if(m_Item.m_drops >= 100)
       {
@@ -513,9 +619,17 @@ void CPlayerBase::processLevelMiscFlagsCheck()
             const int lc_x = l_x>>CSF;
             const int lc_y = l_y>>CSF;
             const int ep = gBehaviorEngine.getEpisode();
-
+            if (i != 27)   // Paso K4-57b: 27 = extra life, it does not come back
+                K4Items_Save(mpMap->getLevel(), false, lc_x, lc_y, mpMap->at(lc_x, lc_y, 1), 0, 0);
             mpMap->setTile( lc_x, lc_y, 0, true, 1 );
             spawnObj( new CItemEffect(mpMap, 0, lc_x<<CSF, lc_y<<CSF, got_sprite_item_pics[ep-4][4+i-21], FADEOUT) );
+            // Paso K4-59b: Deathmatch: points heal
+            static const int itemPoints[6] = {100, 200, 500, 1000, 2000, 5000};
+            if (i <= 26 && K4_HealItem(mPlayerIdx, itemPoints[i-21]))
+            {
+                playSound( GameSound::GET_BONUS );
+                continue;
+            }
             switch(i)
             {            
             case 21: m_Item.m_points += 100;	playSound( GameSound::GET_BONUS );	break;
@@ -528,7 +642,12 @@ void CPlayerBase::processLevelMiscFlagsCheck()
                 getAnotherLife(lc_x, lc_y, true, false);
                 m_Inventory.addAchievementTask("More than life", 100);
                 break;
-            case 28: m_Item.m_bullets += 5;	playSound( GameSound::GET_AMMO );	break;
+            case 28:
+                m_Item.m_bullets += 5;
+                if (DEATHMATCH && m_Item.m_bullets > 99)   // Paso K4-69d: the HUD has only 2 digits
+                    m_Item.m_bullets = 99;
+                playSound( GameSound::GET_AMMO );
+                break;
             default: break;
             }
 
@@ -551,6 +670,35 @@ void CPlayerBase::processLevelMiscFlagsCheck()
 
 void CPlayerBase::tryToShoot( const GsVec2D<int> &pos, const int xDir, const int yDir )
 {
+        // Paso K4-61a: Deathmatch: triple laser: three shots that open up; it does not use the normal ammo
+    if (DEATHMATCH && mPlayerIdx >= 0 && mPlayerIdx < 8 &&
+        gK4LaserType[mPlayerIdx] == 1 && gK4LaserShots[mPlayerIdx] > 0)
+    {
+        for (int k = -1; k <= 1; k++)
+        {
+            CBullet *shot = new CBullet(mpMap, 0, pos.x, pos.y, xDir, yDir, mSprVar, k != 0);   // only one makes sound
+            shot->setPower(DM_TRIPLE_DAMAGE, k * 20);
+            spawnObj(shot);
+        }
+        if (NetTest_GetServerLevel() < 0)
+            gK4LaserShots[mPlayerIdx]--;   // a client waits for the server's number
+        mReleasedShot = true;
+        return;
+    }
+    
+    // Paso K4-62a: Deathmatch: rapid laser: weaker shots, one after another while FIRE is held
+    if (DEATHMATCH && mPlayerIdx >= 0 && mPlayerIdx < 8 &&
+        gK4LaserType[mPlayerIdx] == 2 && gK4LaserShots[mPlayerIdx] > 0)
+    {
+        CBullet *shot = new CBullet(mpMap, 0, pos.x, pos.y, xDir, yDir, mSprVar);
+        shot->setPower(DM_RAPID_DAMAGE, 0);
+        spawnObj(shot);
+        if (NetTest_GetServerLevel() < 0)
+            gK4LaserShots[mPlayerIdx]--;   // a client waits for the server's number
+        mReleasedShot = true;
+        return;
+    }
+
     if(m_Inventory.Item.m_bullets > 0)
     {
         spawnObj(new CBullet(mpMap, 0, pos.x, pos.y, xDir, yDir, mSprVar));
@@ -660,6 +808,21 @@ const int MAX_WALKSOUNDTIMER = 27;
 
 void CPlayerBase::playWalkSound()
 {
+    // Paso K4-33: online, only our own Keen makes footsteps (not the copies of the other players)
+    const bool online = (NetTest_GetServerLevel() >= 0 || NetTest_GetServerStartResult() == 1);
+    const int me = (NetTest_GetServerLevel() >= 0) ? NetTest_GetMySlot() : 0;
+    if (online && getPlayerIdx() != me)
+    {
+        m_walktimer++;
+        return;
+    }
+    // Paso K4-33b: footsteps off (a loud beat and a click). Change false to true to hear them again.
+    const bool footstepsOn = false;
+    if (!footstepsOn)
+    {
+        m_walktimer++;
+        return;
+    }
     const int time = m_walktimer % MAX_WALKSOUNDTIMER;
 
     // Process walk timer. This is only for the walking sound
@@ -704,7 +867,7 @@ void CPlayerBase::playSwimSound(const bool moving)
 void CPlayerBase::getEaten()
 {
     // Here were prepare Keen to die, setting the action to die
-    if(!gBehaviorEngine.mCheatmode.god && !mDying)
+    if(!Cheat_God(mPlayerIdx) && !mDying)
     {
         mDying = true;
 
@@ -818,14 +981,21 @@ void CPlayerBase::processDead()
     const int levelObj = mpMap->getLevel();
     const std::string &levelName = mpMap->getLevelName();
 
-    m_camera.forbidLead(mPlayerNum);
-    m_camera.cycleCamlead();
+    // Paso K4-67e: in Deathmatch the camera waits where this Keen died, it does not go to another player
+    if (!DEATHMATCH)
+    {
+        m_camera.forbidLead(mPlayerNum);
+        m_camera.cycleCamlead();
+    }
     gEventManager.add( new EventDieKeenPlayer(mPlayerNum,
                                               levelObj, levelName) );
     mIsDead = false;
     mDying = false;
     exists = false;
 
+    // Paso K4-77c: in Deathmatch the gems already come back by themselves
+    if(DEATHMATCH)
+        m_Inventory.Item.m_gem.clear();
     if(m_Inventory.Item.m_gem.red)
         respawnImportantItem(0);
     if(m_Inventory.Item.m_gem.yellow)
@@ -888,10 +1058,15 @@ void CPlayerBase::kill(const bool force,
 {
     if(getActionNumber(A_KEEN_ENTER_DOOR))
         return;
-
-    if(gBehaviorEngine.mCheatmode.god && !force)
+    if(!force && NetDM_IsShielded(mPlayerIdx))   // Paso K4-48d2: shield on: can't die (falling off the map still kills)
         return;
 
+    if(Cheat_God(mPlayerIdx) && !force)
+        return;
+
+    gLogging.textOut(FONTCOLORS::RED, std::string(NetTest_GetServerLevel() >= 0 ? "[NET] K4 kill CLIENT" : "[NET] K4 kill SERVER")
+                     + ": player " + std::to_string(mPlayerIdx)
+                     + (force ? " forced" : "") + (mDying ? " already dying" : "") + "\n");
     const auto firstTime = !mDying;
 
     mDying = true;

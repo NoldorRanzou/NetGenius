@@ -10,7 +10,7 @@
 #include <base/interface/FindFile.h>
 #include <fstream>
 
-const std::string CConfiguration::CONFIGFILENAME = "cgenius.cfg";
+const std::string CConfiguration::CONFIGFILENAME = "ngenius.cfg";
 
 CConfiguration::CConfiguration() :
 IniReader(CONFIGFILENAME)

@@ -21,6 +21,104 @@
 
 
 #include "../dialog/CMessageBoxBitmapGalaxy.h"
+// Paso K4-27h: these live in NetTest.cpp
+int NetTest_GetServerLevel();
+int NetTest_GetMySlot();
+int NetTest_GetPlayerPing(int slot);
+bool NetTest_IsDedicated();   // Paso K4-69b: lives in NetTest.cpp
+void NetTest_SendGemPlaced(int tx, int ty);
+int NetTest_GetServerStartResult();   // Paso K4-59c3: 1 = we are hosting
+#include "CBullet.h"                  // Paso K4-60c1: CBomb
+#include <algorithm>                  // Paso K4-78b: std::min, std::max
+extern bool DEATHMATCH;               // Paso K4-60c1
+extern bool gNetKeenPack;             // Paso K4-76b: true = maps of NetKeen; lives in CEGAGraphicsGalaxy.cpp
+extern int gHudBombs[8];              // Paso K4-60c1: bombs of each player; lives in CHUD.cpp
+
+// Paso K4-60c2: the throwing animation of each player
+extern int gNetKeenSpriteBase;                   // lives in CEGAGraphicsGalaxy.cpp
+static const int THROW_FIRST_PICTURE = 7;        // NK_SPR_THROW in NetKeenGfx.h
+enum { THROW_NONE = 0, THROW_GROUND, THROW_AIR, THROW_AIR_DOWN, THROW_POLE, THROW_POLE_DOWN };
+static int  sThrowKind[8] = {0};                 // which animation is playing
+static int  sThrowTime[8] = {0};                 // frames since it started
+static bool sThrowDone[8] = {false};             // the bomb already left the hand
+static int  sThrowRealSprite[8] = {0};           // Keen's normal picture
+static bool sThrowDrawn[8] = {false};            // the normal picture is replaced right now
+static bool sBombHeld[8] = {false};
+static int  sLastX[8] = {0};                     // LEFT/RIGHT just before the bomb key (a client's bomb key hides them)
+// Paso K4-62a: rapid laser: holding FIRE keeps shooting
+extern int gK4LaserType[8];      // lives in CPlayerBase.cpp
+extern int gK4LaserShots[8];
+static int sRapidTick[8] = {0};
+static bool HasRapidLaser(int p)
+{
+    return DEATHMATCH && p >= 0 && p < 8 && gK4LaserType[p] == 2 && gK4LaserShots[p] > 0;
+}
+bool Cheat_Jump(int p);     // Paso K4-44b: lives in NetTest.cpp
+bool Cheat_Noclip(int p);   // Paso K4-44b: lives in NetTest.cpp
+
+// Paso K4-75g: Server: switches that the clients pressed on their PCs (place in the map); the next Keen presses them here
+static std::vector<std::pair<int, int>> sNetSwitches;
+void K4Door_Add(int tx, int ty);     // Paso K4-77c: lives in CMapPlayGalaxy.cpp
+void NetSwitch_Add(int tx, int ty)   // CMapPlayGalaxy.cpp calls this
+{
+    sNetSwitches.push_back({tx, ty});
+}
+
+// Paso K5-2b: Server: a client opened the door that needs the security card (Keen 5): his copy here does it too
+struct NetCardDoor { int slot, tx, ty; };
+static std::vector<NetCardDoor> sNetCardDoors;
+void NetCard_Add(int slot, int tx, int ty)   // CMapPlayGalaxy.cpp calls this
+{
+    sNetCardDoors.push_back({slot, tx, ty});
+}
+void NetCard_Started();                      // lives in CMapPlayGalaxy.cpp
+void NetTest_Notice(const std::string& text);   // lives in NetTest.cpp
+// Is this Keen only a copy of somebody who plays on another PC?
+static bool IsNetCopy(const int idx)
+{
+    if (NetTest_GetServerLevel() >= 0)
+        return idx != NetTest_GetMySlot();
+    return (idx != 0 || NetTest_IsDedicated()) && NetTest_GetPlayerPing(idx) >= 0;
+}
+
+// Paso K6-1: Server: the big switch that is being used now was hit by a client on his PC
+static bool sSwitchFromNet = false;
+
+// Paso K4-78b: Deathmatch: while a look key is held the view moves away from our Keen, like in NetKeen
+// (two keys together = diagonal). Only the picture on this PC changes: Keen and the network notice nothing.
+bool Chat_IsTyping();           // lives in CInput.cpp
+bool NetTest_IsSpectator();     // lives in NetTest.cpp
+static int sLookX = 0, sLookY = 0;   // how far the view is from Keen right now
+static bool LookKey(int command)
+{
+    // the keyboard is read directly, because on a client the network moves the normal commands
+    return gInput.getRawKeyCommand(0, command) || gInput.getHoldedCommand(0, command);
+}
+static int LookStep(int now, int target)
+{
+    const int step = 10 << STC;      // 10 pixels each time: fast
+    if (now < target) return std::min(now + step, target);
+    return std::max(now - step, target);
+}
+// Moves the view of our own Keen a bit; any other Keen gets false
+static bool LookKeys_Process(int player, bool alive)
+{
+    const int mySlot = (NetTest_GetServerLevel() >= 0) ? NetTest_GetMySlot() : 0;
+    if (!DEATHMATCH || player != mySlot || NetTest_IsDedicated() || NetTest_IsSpectator())
+        return false;
+
+    int targetX = 0, targetY = 0;
+    if (alive && !Chat_IsTyping())
+    {
+        if (LookKey(IC_LOOKLEFT))  targetX -= 128 << STC;   // pixels
+        if (LookKey(IC_LOOKRIGHT)) targetX += 128 << STC;
+        if (LookKey(IC_LOOKUP))    targetY -= 96 << STC;
+        if (LookKey(IC_LOOKDOWN))  targetY += 96 << STC;
+    }
+    sLookX = LookStep(sLookX, targetX);
+    sLookY = LookStep(sLookY, targetY);
+    return true;
+}
 
 
 namespace galaxy {
@@ -340,8 +438,16 @@ void CPlayerLevel::processRunning()
         yDirection = 0;
     }
 
+    // Paso K4-27h: online, only the Keen played on this PC places gems
+    const int netIdx = getPlayerIdx();
+    bool gemHere = true;
+    if (NetTest_GetServerLevel() >= 0)
+        gemHere = (netIdx == NetTest_GetMySlot());          // client: only my own Keen
+    else if ((netIdx != 0 || NetTest_IsDedicated()) && NetTest_GetPlayerPing(netIdx) >= 0)   // Paso K4-69b
+        gemHere = false;                                     // server: a client's Keen, that client tells us
+
     // He could place a gem
-    for( Uint32 i=7 ; i<=10 ; i++ )
+    for( Uint32 i=7 ; gemHere && i<=10 ; i++ )
     {
         const int l_x = getXMidPos();
         const int l_y = getYDownPos()-(3<<STC);
@@ -373,7 +479,10 @@ void CPlayerLevel::processRunning()
             }
             else
                 break;
-
+            if (NetTest_GetServerLevel() >= 0)
+                NetTest_SendGemPlaced(l_x >> CSF, l_y >> CSF);   // Paso K4-27h: the server must place it too
+            else if (DEATHMATCH)
+                K4Door_Add(l_x >> CSF, l_y >> CSF);              // Paso K4-77c: a door that closes again
             moveToHorizontal((l_x>>CSF)<<CSF);
             mPlacingGem = true;
             setAction(A_KEEN_SLIDE);
@@ -408,6 +517,16 @@ void CPlayerLevel::handleInputOnGround()
         processRunning();
 
         //nextX = (xDirection * m_Action.h_anim_move)/4;
+        return;
+    }
+
+    // Paso K4-77e: DOWN and JUMP at the same time on a hole: go down instead of jumping
+    if( py > 0 && mActionState.jumpIsPressed && !mActionState.jumpWasPressed && canFallThroughTile() )
+    {
+        if(verifyforPole()) return;   // a pole: grab it, as always
+
+        setAction(A_KEEN_LOOKDOWN);
+        processLookingDown();
         return;
     }
 
@@ -592,7 +711,16 @@ void CPlayerLevel::processLookingDown()
         setAction(A_KEEN_FALL);
         xinertia = yinertia = 0;*/
         //playSound( GameSound::KEEN_FALL );
-        return;
+        // Paso K4-77e: no "return" here: he goes down right now, in the same frame
+
+        // One line in the log for each try, to see what the game thinks of this floor
+        const int tx = (getXLeftPos() + getXRightPos()) / 2, ty = getYDownPos() + (5<<STC);
+        const int tile = mpMap->getPlaneDataAt(1, tx, ty);
+        const CTileProperties &prop = gBehaviorEngine.getTileProperties(1)[tile];
+        gLogging.textOut(FONTCOLORS::GREEN, "[DOWN] player " + std::to_string(mPlayerIdx + 1) +
+                         " tile " + std::to_string(tile) + " at " + std::to_string(tx >> CSF) + "," + std::to_string(ty >> CSF) +
+                         " up " + std::to_string(int(prop.bup)) + " down " + std::to_string(int(prop.bdown)) +
+                         " slope " + std::to_string(int(onslope)) + " x " + std::to_string(getXLeftPos()) + "\n");
     }
 
 
@@ -608,9 +736,27 @@ void CPlayerLevel::processLookingDown()
 
     if( mPlaycontrol[PA_Y]>0 )
     {
-        if ( mPlaycontrol[PA_JUMP] > 0 && !onslope  )
+        const bool jumpdowntile = canFallThroughTile();
+        if ( mPlaycontrol[PA_JUMP] > 0 && (!onslope || jumpdowntile) )
         {
-            const bool jumpdowntile = canFallThroughTile();
+            // Paso K4-77e: like in NetKeen, only the middle of Keen must be over the hole:
+            // if a side of him is still over the solid floor, move him a bit into the hole
+            if( jumpdowntile && !pSupportedbyobject )
+            {
+                auto isHole = [&](const int tx)
+                {
+                    const int t = mpMap->getPlaneDataAt(1, tx << CSF, getYDownPos() + (5<<STC));
+                    const CTileProperties &p = gBehaviorEngine.getTileProperties(1)[t];
+                    return p.bup != 0 && p.bdown == 0;
+                };
+                const int left = getXLeftPos(), right = getXRightPos();
+                const int mid = ((left + right) / 2) >> CSF;
+                if( !isHole(left >> CSF) )
+                    processMove((mid << CSF) - left, 0);
+                else if( !isHole(right >> CSF) )
+                    processMove(((mid + 1) << CSF) - 1 - right, 0);
+            }
+
             if( pSupportedbyobject || jumpdowntile )
             {
                 m_jumpdown = jumpdowntile;
@@ -667,6 +813,10 @@ void CPlayerLevel::processMoveBitDown()
 
 void CPlayerLevel::getTouchedBy(CSpriteObject &theObject)
 {
+    // Paso K4-68c: Deathmatch: nobody can stand on another Keen
+    if (DEATHMATCH)
+        return;
+
     if( CPlayerBase *player = dynamic_cast<CPlayerBase*>(&theObject) )
     {
         if(player->getYDownPos() < getYUpPos()+(6<<STC) )
@@ -1120,7 +1270,8 @@ void CPlayerLevel::processPogoCommon()
     }
 
     // Let's see if Keen breaks the fuse
-    if(mpMap->mFuseInLevel)
+    // Paso K5-2b: online, only the PC of each player decides that he breaks a fuse, and it tells the server
+    if(mpMap->mFuseInLevel && !IsNetCopy(mPlayerIdx))
     {
         int x = getXMidPos();
         int y = getYDownPos();
@@ -1135,7 +1286,10 @@ void CPlayerLevel::processPogoCommon()
 
             mpMap->setTile(x, y, t1, true);
             mpMap->setTile(x, y+1, t2, true);
-            mpMap->mNumFuses--;
+            if (NetTest_GetServerLevel() >= 0)
+                NetTest_SendGemPlaced(x, y);   // Paso K5-2b: the server counts the fuses
+            else
+                mpMap->mNumFuses--;
         }
     }
 }
@@ -1272,7 +1426,7 @@ void CPlayerLevel::verifyJumpAndFall()
             xinertia = 0;
             //obj->posX = (obj->clipRects.tileXmid << 8) - 32;
         }
-        else if(!gBehaviorEngine.mCheatmode.jump)
+        else if(!Cheat_Jump(mPlayerIdx))
         {
             playSound( GameSound::KEEN_BUMPHEAD );
 
@@ -1392,7 +1546,7 @@ void CPlayerLevel::processJumping()
     verifyJumpAndFall();
     if (mActionState.jumpTimer)
     {
-        if(mActionState.jumpTimer > 0 && !gBehaviorEngine.mCheatmode.jump)
+        if(mActionState.jumpTimer > 0 && !Cheat_Jump(mPlayerIdx))
             mActionState.jumpTimer--;
 
         // Stop moving up if we've let go of control.
@@ -1459,7 +1613,7 @@ void CPlayerLevel::processJumping()
     }
 
 
-    if( gBehaviorEngine.mCheatmode.jump && (mActionState.jumpIsPressed && !mActionState.jumpWasPressed) )
+    if( Cheat_Jump(mPlayerIdx) && (mActionState.jumpIsPressed && !mActionState.jumpWasPressed) )
     {
         mActionState.jumpWasPressed = true;
         yinertia = -90;
@@ -1483,8 +1637,12 @@ void CPlayerLevel::processJumping()
 
 bool CPlayerLevel::canFallThroughTile()
 {
-    const int tile = mpMap->getPlaneDataAt(1, getXMidPos(), getYDownPos()+(5<<STC));
+    // Paso K4-77e: the real middle of Keen (getXMidPos is 4 pixels off to the left)
+    const int midX = (getXLeftPos() + getXRightPos()) / 2;
+    const int tile = mpMap->getPlaneDataAt(1, midX, getYDownPos()+(5<<STC));
     const CTileProperties &TileProp = gBehaviorEngine.getTileProperties(1)[tile];
+    if ( TileProp.bup >= 2 && TileProp.bup <= 7 )   // a slope: never
+        return false;
     return ( TileProp.bdown == 0 && TileProp.bup != 0 );
 }
 
@@ -1525,6 +1683,30 @@ void CPlayerLevel::processLookingUp()
 #define		MISCFLAG_DOOR		2
 #define		MISCFLAG_KEYCARDDOOR		32
 
+/**
+ * Paso K23-0: the picture that a switch gets after being pressed.
+ * The blocks know their partner (nextTile). In some map packs it is two blocks away, not the one beside it
+ */
+static int switchPartnerTile(const std::vector<CTileProperties> &Tile, const int tile)
+{
+    const int count = int(Tile.size());
+    auto isSwitch = [&](const int t)
+    {
+        return t > 0 && t < count &&
+               (Tile[t].behaviour == MISCFLAG_SWITCHPLATON ||
+                Tile[t].behaviour == MISCFLAG_SWITCHPLATOFF ||
+                Tile[t].behaviour == MISCFLAG_SWITCHBRIDGE);
+    };
+
+    const int partner = tile + Tile[tile].nextTile;
+    if (partner != tile && isSwitch(partner))
+        return partner;
+    return isSwitch(tile + 1) ? tile + 1 : tile - 1;
+}
+
+// Paso K23-0: each Keen has to let go of UP before pressing a switch again (holding it turned the switch on and off)
+static bool sSwitchUpHeld[8] = {false};
+
 bool CPlayerLevel::verifySwitches()
 {
     std::vector<CTileProperties> &Tile = gBehaviorEngine.getTileProperties(1);
@@ -1541,9 +1723,28 @@ bool CPlayerLevel::verifySwitches()
         flag == MISCFLAG_SWITCHPLATOFF ||
         flag == MISCFLAG_SWITCHBRIDGE)
     {
+      if (mPlayerIdx >= 0 && mPlayerIdx < 8)   // Paso K23-0
+      {
+          if (sSwitchUpHeld[mPlayerIdx])
+              return true;
+          sSwitchUpHeld[mPlayerIdx] = true;
+      }
+
+      // Paso K4-75g: online, only the PC of each player decides when he presses a switch, and it tells the server.
+      // The copies of the others never press it (before, the server's copy could miss it)
+      const bool isClient = (NetTest_GetServerLevel() >= 0);
+      if (isClient)
+      {
+          if (mPlayerIdx != NetTest_GetMySlot())
+              return true;
+          NetTest_SendGemPlaced(x_mid >> CSF, up_y >> CSF);   // "I used the thing at this place"
+      }
+      else if ((mPlayerIdx != 0 || NetTest_IsDedicated()) && NetTest_GetPlayerPing(mPlayerIdx) >= 0)
+          return true;
+
       playSound( GameSound::GUN_CLICK );
 
-      auto newtile = tile_no-1;
+      const int newtile = switchPartnerTile(Tile, int(tile_no));   // Paso K23-0
 
       if(flag == MISCFLAG_SWITCHBRIDGE  || flag == 18 )
       {
@@ -1554,13 +1755,6 @@ bool CPlayerLevel::verifySwitches()
             PressPlatformSwitch(x_mid, up_y);
       }
 
-
-      if(Tile[tile_no+1].behaviour == flag ||
-         Tile[tile_no+1].behaviour == MISCFLAG_SWITCHPLATON ||
-         Tile[tile_no+1].behaviour == MISCFLAG_SWITCHPLATOFF )
-      {
-            newtile = tile_no+1;
-      }
 
       mpMap->setTile( x_mid>>CSF, up_y>>CSF, newtile, true, 1); // Wrong tiles, those are for the info plane
 
@@ -1622,6 +1816,17 @@ void CPlayerLevel::processPressUp()
 
         const int info = mpMap->getPlaneDataAt(2, x_pos_door, up_y);
 
+        // Paso K4-67b: Deathmatch: a door that leaves the level stays closed (doors inside the level still work)
+        if (entranceDetected && DEATHMATCH)
+        {
+            Uint32 to = info;
+            for (int dy = 1; dy <= 4 && to == 0; dy++)
+                for (int dx = -2; dx <= 2 && to == 0; dx++)
+                    to = mpMap->getPlaneDataAt(2, getXMidPos() + dx*(1<<CSF), getYDownPos() - dy*(1<<CSF));
+            if (to == 0 || to == 0xB1B1)
+                entranceDetected = false;
+        }
+
 
         if(entranceDetected)
         {
@@ -1654,8 +1859,16 @@ void CPlayerLevel::processPressUp()
 
             if (entranceFlag == MISCFLAG_KEYCARDDOOR)
             {
+                // Paso K5-2b: online, the PC of each player opens it and tells the server
+                if (IsNetCopy(mPlayerIdx))
+                {
+                    m_EnterDoorAttempt = true;
+                    return;
+                }
                 if (m_Inventory.Item.m_keycards)
                 {
+                    NetTest_SendGemPlaced(x_pos_door >> CSF, up_y >> CSF);   // (does nothing if we are not a client)
+                    NetCard_Started();
                     m_Inventory.Item.m_keycards = 0;
                     playSound(GameSound::OPEN_EXIT_DOOR);
                     //GetNewObj(0);
@@ -1750,7 +1963,7 @@ void CPlayerLevel::processPressUp()
 
 void CPlayerLevel::processSliding()
 {
-    if(mPlacingGem)
+    if(mPlacingGem && !DEATHMATCH)   // Paso K4-77c: in Deathmatch the server moves the door
     {
         if(m_timer == 0 || m_timer == 5 || m_timer == 8)
         {
@@ -1766,6 +1979,12 @@ void CPlayerLevel::processSliding()
 
 
     m_timer = 0;
+
+    if(mPlacingGem && DEATHMATCH)   // Paso K4-77c
+    {
+        mPlacingGem = false;
+        playSound( GameSound::DOOR_OPEN );
+    }
 
     if(mPlacingGem)
     {
@@ -1864,6 +2083,10 @@ void CPlayerLevel::processEnterDoor()
             t = mpMap->getPlaneDataAt(2, xmid+x, y1-(3<<CSF));
     }
 
+    // Paso K4-67b: Deathmatch: never leave the level by a door (just in case)
+    if (DEATHMATCH && (t == 0 || t == 0xB1B1))
+        return;
+
     if (t == 0)
     {
         bool mustTeleportOnMap = false;
@@ -1931,8 +2154,32 @@ void CPlayerLevel::processEnterDoor()
         return;
     }
 
-    const int ypos = (t &  0xFF)<<CSF;
+    // Paso K4-59c3: Server: a client's Keen goes where his own PC says (see K4-59c2), so his copy waits here
+    if (NetTest_GetServerStartResult() == 1 && NetTest_GetServerLevel() < 0 &&
+        (mPlayerIdx != 0 || NetTest_IsDedicated()))   // Paso K4-69b
+        return;
+
+    int ypos = (t &  0xFF)<<CSF;
     const int xpos = (t >> 0x08)<<CSF;
+
+    // Paso K4-76b: the maps of NetKeen say in which block Keen's feet must be, not his head
+    if (gNetKeenPack)
+    {
+        setActionSprite();       // measure him standing, not walking through the door
+        calcBoundingBoxes();
+
+        // Some doors point inside the floor: go up until there is a free block
+        std::vector<CTileProperties> &tileProps = gBehaviorEngine.getTileProperties();
+        const int feetX = xpos + (m_BBox.x1 + m_BBox.x2)/2;
+        for (int i = 0; i < 3 && ypos > (3<<CSF); i++)
+        {
+            if (!tileProps[mpMap->at(feetX>>CSF, ypos>>CSF)].bup)
+                break;
+            ypos -= (1<<CSF);
+        }
+
+        ypos += (1<<CSF) - 1 - m_BBox.y2;   // the feet at the bottom of that block
+    }
 
     GsVec2D<int> new_pos(xpos, ypos);
     moveToForce(new_pos);
@@ -2575,7 +2822,7 @@ void CPlayerLevel::processShootWhileStanding()
     else
     {
         // wait until player releases the button and get back to stand status
-        if( !mPlaycontrol[PA_FIRE] || gInput.AutoGun(mPlayerIdx) )
+        if( !mPlaycontrol[PA_FIRE] || gInput.AutoGun(mPlayerIdx) || HasRapidLaser(mPlayerIdx) )   // Paso K4-62a
         {
             yDirection = 0;
             if(getActionNumber(A_KEEN_SHOOT_UP))
@@ -2634,7 +2881,7 @@ void CPlayerLevel::processFalling()
 
     // If Jump mode is enabled he can jump again
     // This will cancel the pole process and make Keen jump
-    if( gBehaviorEngine.mCheatmode.jump && mPlaycontrol[PA_JUMP] > 0 )
+    if( Cheat_Jump(mPlayerIdx) && mPlaycontrol[PA_JUMP] > 0 )
     {
         setAction(A_KEEN_JUMP);
         mIsClimbing = false;
@@ -2746,6 +2993,106 @@ int CPlayerLevel::checkConveyorBelt()
 
 void CPlayerLevel::process()
 {
+    // Paso K4-78b: moves the camera; with a look key held it aims a bit away from Keen, and only for this moment
+    auto processCameraWithLook = [&](const bool alive)
+    {
+        const auto normal = m_camera.mRelcam;
+        if (LookKeys_Process(mPlayerIdx, alive))
+        {
+            const int limitX = int(mpMap->m_width << CSF);
+            const int limitY = int(mpMap->m_height << CSF);
+            const int x = getXPosition(), y = getYPosition();
+            // never outside the map, and not farther than the normal look up/down
+            const int relY = std::max(-MAX_SCROLL_VIEW, std::min(normal.y + sLookY, MAX_SCROLL_VIEW));
+            if (sLookX != 0)
+                m_camera.mRelcam.x = std::max(0, std::min(x + normal.x + sLookX, limitX)) - x;
+            if (sLookY != 0)
+                m_camera.mRelcam.y = std::max(0, std::min(y + relY, limitY)) - y;
+        }
+        processCamera();
+        m_camera.mRelcam = normal;
+    };
+
+    // Paso K23-0: this Keen let go of UP: the switches work again
+    if (mPlayerIdx >= 0 && mPlayerIdx < 8 && mPlaycontrol[PA_Y] >= 0)
+        sSwitchUpHeld[mPlayerIdx] = false;
+
+    // Paso K4-75g: Server: press the switches that the clients used
+    if (!sNetSwitches.empty())
+    {
+        const auto presses = sNetSwitches;
+        sNetSwitches.clear();
+        std::vector<CTileProperties> &Tile = gBehaviorEngine.getTileProperties(1);
+        for (const auto &press : presses)
+        {
+            const int tile = mpMap->at(press.first, press.second, 1);
+            if (tile <= 0 || tile + 1 >= (int)Tile.size())
+                continue;
+            if (gBehaviorEngine.getEpisode() == 6 && (tile == 0x439 || tile == 0x43C))   // Paso K6-1: a big switch of Keen 6
+            {
+                const auto oldInertia = yinertia;
+                yinertia = 0;
+                sSwitchFromNet = true;
+                if (tile == 0x439)
+                    TurnGiantSwitchOn(press.first, press.second);
+                else
+                    TurnGiantSwitchOff(press.first, press.second);
+                sSwitchFromNet = false;
+                yinertia = oldInertia;
+                continue;
+            }
+            const int flag = Tile[tile].behaviour;
+            if (flag != MISCFLAG_SWITCHPLATON && flag != MISCFLAG_SWITCHPLATOFF && flag != MISCFLAG_SWITCHBRIDGE)
+                continue;   // there is no switch there
+
+            playSound( GameSound::GUN_CLICK );
+            if (flag == MISCFLAG_SWITCHBRIDGE)
+                PressBridgeSwitch(press.first << CSF, press.second << CSF);
+            else
+                PressPlatformSwitch(press.first << CSF, press.second << CSF);
+
+            // the picture of the switch, like in verifySwitches()
+            mpMap->setTile(press.first, press.second, switchPartnerTile(Tile, tile), true, 1);   // Paso K23-0
+        }
+    }
+
+    // Paso K5-2b: Server: this Keen's player opened the security door on his PC: do it here too
+    for (size_t k = 0; k < sNetCardDoors.size(); k++)
+    {
+        const NetCardDoor door = sNetCardDoors[k];
+        if (door.slot != mPlayerIdx)
+            continue;
+        sNetCardDoors.erase(sNetCardDoors.begin() + k);
+        const int tile = mpMap->at(door.tx, door.ty, 1);
+        const auto &props = gBehaviorEngine.getTileProperties(1);
+        if (mDying || mIsDead || m_Inventory.Item.m_keycards <= 0 || tile <= 0 || tile >= (int)props.size() ||
+            props[tile].behaviour != MISCFLAG_KEYCARDDOOR)
+            break;
+        m_Inventory.Item.m_keycards = 0;
+        playSound(GameSound::OPEN_EXIT_DOOR);
+        spawnObj( new CSecurityDoor(getMapPtr(), 0, (door.tx-1)<<CSF, (door.ty-3)<<CSF) );
+        NetCard_Started();
+        mTarget = getPosition();   // his own PC moves him to the middle of the door
+        setAction(A_KEEN_ENTER_DOOR);
+        mExitDoorTimer = 110;
+        m_EnterDoorAttempt = true;
+        break;
+    }
+    if (mExitDoorTimer > 0 && IsNetCopy(mPlayerIdx))
+        mTarget = getPosition();   // his own PC walks him to the middle of the door: here we only wait
+
+    // Paso K4-60c2: give Keen his normal picture back before anything else looks at it
+    const int me = mPlayerIdx;
+    const bool canThrow = DEATHMATCH && gBehaviorEngine.getEpisode() >= 4 && me >= 0 && me < 8;   // Paso K56-1: also Keen 5 and 6
+    if (me >= 0 && me < 8)
+    {
+        if (sThrowDrawn[me])
+            mSpriteIdx = sThrowRealSprite[me];
+        sThrowDrawn[me] = false;
+        if (!canThrow || mDying || mIsDead || mExitTouched)
+            sThrowKind[me] = THROW_NONE;
+    }
+
     if(mDying)
     {
         setActionSprite();
@@ -2753,7 +3100,7 @@ void CPlayerLevel::process()
 
     if(mIsDead) // If this player is dead, the camera still runs,
     {       // in case a second player inherits the camera lead
-        processCamera();
+        processCameraWithLook(false);   // Paso K4-78b
         return;
     }
 
@@ -2767,7 +3114,7 @@ void CPlayerLevel::process()
         processInput();
 
         // If no clipping was triggered change solid state of keen
-        noclipping = gBehaviorEngine.mCheatmode.noclipping;
+        noclipping = Cheat_Noclip(mPlayerIdx);
 
         if(pSupportedbyobject)
         {
@@ -2780,7 +3127,68 @@ void CPlayerLevel::process()
             mPoleGrabTime++;
         }
 
-        (this->*mp_processState)();
+        // Paso K4-60c2: the bomb key starts the throwing animation (also on the client, for his own Keen)
+        if (canThrow)
+        {
+            const bool held = gInput.getHoldedCommand(mPlayerCtrlNum, IC_BOMB);
+            const bool pressed = held && !sBombHeld[me];
+            sBombHeld[me] = held;
+            if (!held)
+                sLastX[me] = mPlaycontrol[PA_X];
+
+            if (pressed && sThrowKind[me] == THROW_NONE && !dontdraw && !mExitDoorTimer)
+            {
+                const bool onPole = isOneOfActionNumbers(A_KEEN_POLE, A_KEEN_RUN);
+                const bool inAir = isOneOfActionNumbers(A_KEEN_POGO_START, A_KEEN_HANG);
+                const bool onGround = isOneOfActionNumbers(A_KEEN_STAND, A_KEEN_DIE) ||
+                                      isOneOfActionNumbers(A_KEEN_SHOOT, A_KEEN_ACTION_4) ||
+                                      getActionNumber(A_KEEN_RUN);
+                const bool down = (mPlaycontrol[PA_Y] > 0);
+
+                if (!onPole && !inAir && !onGround)
+                {
+                    // hanging, climbing, crossing a door...: he can't throw now
+                }
+                else if (gHudBombs[me] <= 0)
+                {
+                    playSound( GameSound::GUN_CLICK );
+                }
+                else
+                {
+                    sThrowTime[me] = 0;
+                    sThrowDone[me] = false;
+                    if (onPole)
+                    {
+                        sThrowKind[me] = down ? THROW_POLE_DOWN : THROW_POLE;
+                        yDirection = 0;
+                        setAction(A_KEEN_POLE);
+                    }
+                    else if (inAir)
+                    {
+                        sThrowKind[me] = down ? THROW_AIR_DOWN : THROW_AIR;
+                        if (isOneOfActionNumbers(A_KEEN_POGO_START, A_KEEN_JUMP))
+                        {
+                            setAction(A_KEEN_FALL);    // he puts the pogo away
+                            m_pogotoggle = true;
+                        }
+                    }
+                    else
+                    {
+                        sThrowKind[me] = THROW_GROUND;
+                        xinertia = 0;
+                        yDirection = 0;
+                        makeHimStand();
+                    }
+                }
+            }
+        }
+
+        // Paso K4-60c2: on the floor or on a pole Keen stops until the animation ends; in the air he keeps moving
+        const int throwKind = canThrow ? sThrowKind[me] : int(THROW_NONE);
+        if (throwKind == THROW_GROUND)
+            verifyFalling();   // the floor may be gone (a platform)
+        else if (throwKind != THROW_POLE && throwKind != THROW_POLE_DOWN)
+            (this->*mp_processState)();
     }
     else // Otherwise keen is dying
     {
@@ -2804,6 +3212,7 @@ void CPlayerLevel::process()
         m_Inventory.Item.m_gem.clear();
         m_Inventory.Item.fuse_levels_completed++;
         mpMap->mFuseInLevel = false;
+        NetTest_Notice("ALL FUSES BROKEN!");   // Paso K5-2b: only the host sees the box, so tell everybody
 
         std::vector<CMessageBoxGalaxy*> msgs;
 
@@ -2845,7 +3254,9 @@ void CPlayerLevel::process()
     // or AutoGun feature is enabled
     if(m_fire_recharge_time)
     {
-        const auto autofire = gInput.AutoGun(mPlayerIdx);
+        // Paso K4-62a: the rapid laser also shoots while FIRE is held, but waits twice as long as AutoGun
+        const auto autofire = gInput.AutoGun(mPlayerIdx) ||
+                              (HasRapidLaser(mPlayerIdx) && (++sRapidTick[mPlayerIdx] % 2) == 0);
         if(!mPlaycontrol[PA_FIRE] || autofire)
         {
             m_fire_recharge_time--;
@@ -2857,6 +3268,81 @@ void CPlayerLevel::process()
     if(mDying)
     {
         return;
+    }
+
+    // Paso K4-60c2: Deathmatch: the throwing animation goes on; at the right moment the bomb leaves the hand
+    if (canThrow && sThrowKind[me] != THROW_NONE)
+    {
+        const bool onPole = isOneOfActionNumbers(A_KEEN_POLE, A_KEEN_RUN);
+        const bool inAir = isOneOfActionNumbers(A_KEEN_POGO_START, A_KEEN_HANG);
+        const bool onGround = isOneOfActionNumbers(A_KEEN_STAND, A_KEEN_DIE) || getActionNumber(A_KEEN_RUN);
+        int &kind = sThrowKind[me];
+        int &time = sThrowTime[me];
+        time++;
+
+        // Did he land, fall or grab a pole in the middle of it?
+        const bool wasAir = (kind == THROW_AIR || kind == THROW_AIR_DOWN);
+        if (wasAir && onGround)
+        {
+            if (sThrowDone[me])
+                kind = THROW_NONE;
+            else
+            {
+                kind = THROW_GROUND;   // finish it standing
+                xinertia = 0;
+                makeHimStand();
+            }
+        }
+        else if (wasAir && onPole)
+            kind = sThrowDone[me] ? THROW_NONE : THROW_POLE;
+        else if (kind == THROW_GROUND && inAir)
+            kind = THROW_AIR;
+        else if (!onPole && !inAir && !onGround)
+            kind = THROW_NONE;         // grabbed a ledge: no throw, the bomb is not spent
+
+        const int releaseTime = (kind == THROW_GROUND) ? 12 : 9;
+        const int endTime     = (kind == THROW_GROUND) ? 22 : 19;
+
+        if (kind != THROW_NONE && !sThrowDone[me] && time >= releaseTime)
+        {
+            sThrowDone[me] = true;
+            const bool isClient = (NetTest_GetServerLevel() >= 0);
+            if (isClient && (me != NetTest_GetMySlot() || gHudBombs[me] <= 0))
+            {
+                playSound( GameSound::SPRITE_SHOT );   // client: the server throws the real bomb
+            }
+            else if (gHudBombs[me] > 0)
+            {
+                // Paso K4-68b: a client sees its own bomb right away; the server counts the bombs and does the damage
+                if (!isClient)
+                    gHudBombs[me]--;
+                const int dir = (xDirection < 0) ? -1 : 1;
+                const int keyX = (mPlaycontrol[PA_X] != 0) ? mPlaycontrol[PA_X] : sLastX[me];
+
+                // How it is thrown: 0 = straight, 1 = forward, 2 = UP, 3 = UP and forward
+                int how = 0;
+                if (mPlaycontrol[PA_Y] < 0) how += 2;
+                if (keyX * dir > 0)         how += 1;
+                static const int groundX[4] = { 50, 120, 40, 100 };
+                static const int airX[4]    = { 50, 100, 40, 100 };
+                static const int poleX[4]   = { 50, 120, 0, 100 };
+                static const int groundY[4] = { 0, -30, -170, -90 };   // also on a pole
+                static const int airY[4]    = { 0, -30, -170, -70 };
+                int velX = (kind == THROW_AIR) ? airX[how] : (kind == THROW_POLE) ? poleX[how] : groundX[how];
+                int velY = (kind == THROW_AIR) ? airY[how] : groundY[how];
+                const int x = getXMidPos() - (8<<STC);
+                int y = getYUpPos() + (2<<STC);
+                if (kind == THROW_AIR_DOWN || kind == THROW_POLE_DOWN)   // straight down
+                {
+                    velX = 0;
+                    velY = 140;
+                    y = getYMidPos();
+                }
+                spawnObj( new CBomb(mpMap, x, y, dir, velX, velY, me) );
+            }
+        }
+        if (time >= endTime)
+            kind = THROW_NONE;
     }
 
     if(!mExitDoorTimer)
@@ -2871,7 +3357,8 @@ void CPlayerLevel::process()
         }
 
 
-        if(!processActionRoutine())
+        // Paso K4-59c2: a Keen who is still crossing a door must not vanish when the animation ends
+        if(!processActionRoutine() && !getActionNumber(A_KEEN_ENTER_DOOR))
         {
             exists = false;
         }
@@ -2882,7 +3369,7 @@ void CPlayerLevel::process()
     {
         processExiting();
 
-        processCamera();
+        processCameraWithLook(true);   // Paso K4-78b
 
         performCollisions();
 
@@ -2897,6 +3384,26 @@ void CPlayerLevel::process()
         }
     }
 
+
+    // Paso K4-60c2: while he throws, Keen is drawn with the pictures of NetKeen
+    if (canThrow && sThrowKind[me] != THROW_NONE && !mDying && !mExitTouched)
+    {
+        const bool left = (xDirection < 0);
+        const int t = sThrowTime[me];
+        const int second = (t < 8) ? 0 : 1;
+        int pic = 0;
+        switch (sThrowKind[me])
+        {
+            case THROW_GROUND:    pic = (left ? 0 : 3) + ((t < 4) ? 0 : (t < 8) ? 1 : 2); break;
+            case THROW_AIR:       pic = (left ? 6 : 8) + second;   break;
+            case THROW_AIR_DOWN:  pic = 10 + second;               break;
+            case THROW_POLE:      pic = (left ? 12 : 14) + second; break;
+            case THROW_POLE_DOWN: pic = (left ? 18 : 16) + second; break;
+        }
+        sThrowRealSprite[me] = mSpriteIdx;
+        sThrowDrawn[me] = true;
+        mSpriteIdx = gNetKeenSpriteBase + THROW_FIRST_PICTURE + pic;
+    }
 
     // Conveyor Belt in Keen 6 (but can work in 4 and 5)
     const auto conveyorBeltDir = checkConveyorBelt();
@@ -2963,6 +3470,14 @@ void CPlayerLevel::TurnGiantSwitchOff(const int x, const int y)
     if(tile != 0x43C || yinertia > 0)
     return;
 
+    // Paso K6-1: online, only the PC of each player decides that he hits a big switch, and it tells the server
+    if (!sSwitchFromNet)
+    {
+        if (IsNetCopy(mPlayerIdx))
+            return;
+        NetTest_SendGemPlaced(x, y);   // (does nothing if we are not a client)
+    }
+
     for(int i=-1 ; i<=0 ; i++)
     {
     for(int j=-1 ; j<=1 ; j++)
@@ -3008,6 +3523,14 @@ void CPlayerLevel::TurnGiantSwitchOn(const int x, const int y)
 
     if(tile != 0x439 || yinertia < 0)
     return;
+
+    // Paso K6-1: online, only the PC of each player decides that he hits a big switch, and it tells the server
+    if (!sSwitchFromNet)
+    {
+        if (IsNetCopy(mPlayerIdx))
+            return;
+        NetTest_SendGemPlaced(x, y);   // (does nothing if we are not a client)
+    }
 
     playSound( GameSound::GUN_CLICK );
 
@@ -3078,7 +3601,7 @@ int CPlayerLevel::checkSolidU(int x1, int x2, int y1, const bool push_mode )
             {
                 TurnGiantSwitchOff(c>>CSF, y1>>CSF);
 
-                if(!gBehaviorEngine.mCheatmode.jump)
+                if(!Cheat_Jump(mPlayerIdx))
                 {
                     playSound( GameSound::KEEN_BUMPHEAD );
 

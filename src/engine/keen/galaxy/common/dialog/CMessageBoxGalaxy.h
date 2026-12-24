@@ -72,6 +72,7 @@ public:
 
     void setCloseEvent(std::unique_ptr<CEvent> &ev)
     {  mCloseEv = std::move(ev); }
+    std::unique_ptr<CEvent> takeCloseEvent() { return std::move(mCloseEv); }   // Paso K5-2c
 
     bool isModal() const
     {   return mIsModal;    }

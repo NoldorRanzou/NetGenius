@@ -6,8 +6,11 @@
  */
 
 #include <base/CInput.h>
+#include <map>
+#include <vector>
 
 #include "CPlayer.h"
+#include "DMConfig.h"  // Step C3: Deathmatch tuning values
 
 #include "CManglingMachine.h"
 #include "CRay.h"
@@ -19,6 +22,13 @@
 #include "engine/core/CPhysicsSettings.h"
 
 #define PDIEFRAME             22
+
+int NetTest_GetServerLevel();        // Paso K23-2: lives in NetTest.cpp (0 or more = we are a client in a level)
+bool gNetKillNow = false;            // Paso K23-2: true only while the server's news of a death is being copied
+int NetTest_GetServerStartResult();  // Paso 116w: lives in NetTest.cpp (1 = we are the server)
+extern bool DEATHMATCH;  // Paso 500: lives in CPlayGameLevel.cpp
+extern Uint32 gDoubleUntil[8];  // Step D1: lives in CPlayerItems.cpp
+static int sDieStartY[8] = {0};      // Paso 116w: height where each Keen died
 
 ////
 // Process the stuff of the player when playing in a normal level
@@ -87,6 +97,10 @@ void CPlayer::processInLevel()
 
 void CPlayer::touchedExit(int mpx)
 {
+	// Paso 500: in Deathmatch the exit door does nothing
+	if (DEATHMATCH)
+		return;
+
 	exitXpos = (mpx+2)<<TILE_S;
 
 	if (!pjumping && !pfalling  && !pfiring &&
@@ -108,8 +122,27 @@ void CPlayer::touchedExit(int mpx)
 	}
 }
 
+// Paso K23-4: the pictures of a Keen get narrower while it walks behind the exit door.
+// Remember how wide they were, to put them back when the next map starts (also on the clients)
+static std::map<int, std::vector<Uint8>> sDoorPictures;
+
+void CPlayer_RestoreDoorPictures()
+{
+    for (const auto &entry : sDoorPictures)
+        for (int k = 0; k < 4; k++)
+            gGraphics.getSprite(entry.first, k).setWidth(entry.second[size_t(k)]);
+    sDoorPictures.clear();
+}
+
 void CPlayer::walkbehindexitdoor()
 {
+    if (sDoorPictures.count(mSprVar) == 0)
+    {
+        std::vector<Uint8> &widths = sDoorPictures[mSprVar];
+        for (int k = 0; k < 4; k++)
+            widths.push_back(gGraphics.getSprite(mSprVar, k).getWidth());
+    }
+
 	int xb, diff, width;
 
     const int ep = gBehaviorEngine.getEpisode();
@@ -140,9 +173,18 @@ void CPlayer::walkbehindexitdoor()
 void CPlayer::kill(const bool force,
                    const bool noDieProcess)
 {
+	// Paso K23-2: client: only the server decides who dies. A monster, a trap or a fall seen
+	// only on this PC does nothing: the Keen stays solid until the server says it is dead.
+	if (NetTest_GetServerLevel() >= 0 && !gNetKillNow)
+	{
+		if (force)
+			pfallspeed = 0;   // Below the map: wait there for the server
+		return;
+	}
+
 	if(!force) // force can happens for example, when player leaves the map to the most lower-side
 	{
-        if ( gBehaviorEngine.mCheatmode.god ) return;
+        if ( Cheat_God(m_index) ) return;
 		if (ankhmode || ankhtime || level_done) return;
 	}
 
@@ -202,7 +244,12 @@ void CPlayer::dieanim() // Bad word for that. It's the entire die code
 
         const auto scroll = mpMap->getMainScrollCoords();
 
-        if (((getYPosition()>>STC)+128 > scroll.y) && (getYPosition()>(48<<STC)))
+        // Paso 116w: network server: its own camera can be anywhere -> rise a whole screen from where Keen died
+        bool notAtTop = ((getYPosition()>>STC)+128 > scroll.y);
+        if (NetTest_GetServerStartResult() == 1)
+            notAtTop = (sDieStartY[getPlayerIdx() & 7] - (int)getYPosition()) < (250 << STC);
+
+        if (notAtTop && (getYPosition()>(48<<STC)))
 		{   // player has not reached top of screen
 			// make player fly up
 			moveUp(-PDIE_RISE_SPEED);
@@ -214,11 +261,14 @@ void CPlayer::dieanim() // Bad word for that. It's the entire die code
 		else
 		{  // reached top of screen. he's done.
 			pdie = PDIE_DEAD;
+			if (NetTest_GetServerStartResult() == 1)
+				dontdraw = true;  // Paso 116w-2: online: a dead Keen disappears instead of staying drawn at the top
 		}
 	}
 	else
 	{  // not yet time to fly off screen, decrement timer
 		pdietillfly--;
+		sDieStartY[getPlayerIdx() & 7] = (int)getYPosition();  // Paso 116w: remember where Keen died
 	}  // end "time to fly"
 }
 
@@ -582,14 +632,14 @@ void CPlayer::JumpAndPogo()
 	}
 
     // If we are in Godmode, use the Pogo, and holding the jump button will make the player fly
-    if( ppogostick && gBehaviorEngine.mCheatmode.jump )
+    if( ppogostick && Cheat_Jump(m_index) )
     {
     	if(playcontrol[PA_X] < 0) xinertia-=3;
     	if(playcontrol[PA_X] > 0) xinertia+=3;
     	if(playcontrol[PA_JUMP] && !blockedu)
     		moveUp(PPOGOUP_SPEED);
 
-        noclipping = gBehaviorEngine.mCheatmode.noclipping;
+        noclipping = Cheat_Noclip(m_index);
     }
 }
 
@@ -697,7 +747,7 @@ void CPlayer::Playerfalling()
 			pfallspeed += PhysicsSettings.fallspeed_increase;
 
 		// add current fall speed to player Y or make him fly in godmode with pogo        
-        if( !gBehaviorEngine.mCheatmode.jump || !ppogostick || !gInput.getHoldedCommand(IC_JUMP) )
+        if( !Cheat_Jump(m_index) || !ppogostick || !gInput.getHoldedCommand(IC_JUMP) )
 			moveDown(pfallspeed);
 	}
 	else
@@ -730,6 +780,8 @@ void CPlayer::Playerfalling()
 void CPlayer::raygun()
 {
 	bool canRefire;
+	// Step R2: rapid laser: holding FIRE keeps shooting, 25 damage per shot
+	const bool rapid = (DEATHMATCH && inventory.laserType == 2 && inventory.laserShots > 0);
 	
 	if (pfireframetimer) pfireframetimer--;
 	
@@ -741,7 +793,7 @@ void CPlayer::raygun()
 		ppogostick = false;            // put away pogo stick if out
 		
 		// limit how quickly shots can be fired
-		if ( !plastfire || gInput.AutoGun(m_index) )
+		if ( !plastfire || gInput.AutoGun(m_index) || rapid )  // Step R2: rapid = automatic fire
 		{
 			if (pfireframetimer < PFIRE_LIMIT_SHOT_FREQ_FA) canRefire = true;
 			else canRefire = false;
@@ -776,13 +828,35 @@ void CPlayer::raygun()
 				if (pDir.x == RIGHT) xdir = getXRightPos()+xinertia;
 				else xdir = getXLeftPos()+xinertia-(16<<STC);
 
-                CRay *rayobject = new CRay(mpMap, xdir, ydir,
-                                           static_cast<direction_t>(pDir.x),
-                                           CENTER,
-                                           getSpriteVariantIdx(),
-                                           OBJ_PLAYER, m_index);
-				rayobject->setSpeed(124);
-				gEventManager.add(new EventSpawnObject(rayobject) );
+				// Step T3: triple laser: 3 shots (straight, up, down), 20 damage each
+				const bool triple = (DEATHMATCH && inventory.laserType == 1 && inventory.laserShots > 0);
+				const int numShots = triple ? 3 : 1;
+				for (int s = 0; s < numShots; s++)
+				{
+					CRay *rayobject = new CRay(mpMap, xdir, ydir,
+					                           static_cast<direction_t>(pDir.x),
+					                           CENTER,
+					                           getSpriteVariantIdx(),
+					                           OBJ_PLAYER, m_index);
+					rayobject->setSpeed(124);
+					if (rapid)
+						rayobject->mDamage = DM_RAPID_DAMAGE;  // Step R2 / C3
+					if (triple)
+					{
+						rayobject->mDamage = DM_TRIPLE_DAMAGE;  // Step C3
+						if (s == 1) rayobject->mDriftY = -24;  // Goes slightly up
+						if (s == 2) rayobject->mDriftY = 24;   // Goes slightly down
+					}
+					if (m_index < 8 && SDL_GetTicks() < gDoubleUntil[m_index])
+						rayobject->mDamage *= 2;  // Step D1: double damage powerup
+					gEventManager.add(new EventSpawnObject(rayobject) );
+				}
+				if (triple || rapid)  // Step R2: both special lasers use up their special shots
+				{
+					inventory.laserShots--;
+					if (inventory.laserShots <= 0)
+						inventory.laserType = 0;  // Step T3: special shots used up, back to the normal laser
+				}
 			}
 			else
 			{ // uh oh, out of bullets
@@ -792,6 +866,7 @@ void CPlayer::raygun()
 			}  // end "do we have charges?"
 		} // end "limit how quickly shots can be fired"
 		plastfire = true;
+
 	} // end "fire button down and not keencicled"
 	else
 	{ // FIRE button is NOT down
@@ -807,9 +882,47 @@ void CPlayer::raygun()
 		}
 		plastfire = false;
 	}
+
+	// Step F4-4: throw a bomb (only when the key goes down, not while it is held)
+	static bool sLastBomb[8] = {false};
+	const int me = (m_index < 8) ? m_index : 0;
+	const bool bombKey = gInput.getHoldedCommand(m_index, IC_BOMB);
+	if (DEATHMATCH && bombKey && !sLastBomb[me] && inventory.bombs > 0 && !pfrozentime)
+	{
+		inventory.bombs--;
+		if (pDir.x != LEFT) pDir.x = RIGHT;
+		const int bx = (pDir.x == RIGHT) ? getXRightPos() : getXLeftPos() - (16<<STC);
+		const int by = getYPosition() + (4<<STC);
+		CRay *bomb = new CRay(mpMap, bx, by, static_cast<direction_t>(pDir.x), CENTER,
+		                      0, OBJ_PLAYER, m_index);  // Step G9: variant 0 = normal colors for everyone
+		bomb->mIsBomb = true;
+		// Step F4-5: aim like NetKeen: UP = high lob, DOWN = drop at your feet, nothing = forward
+		if (gInput.getHoldedCommand(m_index, IC_UP))
+		{
+			bomb->setSpeed(40);    // Little forward movement...
+			bomb->mVelY = -140;    // ...but goes high
+		}
+		else if (gInput.getHoldedCommand(m_index, IC_DOWN))
+		{
+			bomb->setSpeed(0);     // Just falls in front of Keen
+			bomb->mVelY = 0;
+		}
+		else
+		{
+			// Step F4-5b: moving toward where Keen looks = strong throw, standing still = normal throw
+			const bool movingForward = (pDir.x == RIGHT && xinertia > 8) || (pDir.x == LEFT && xinertia < -8);
+			bomb->setSpeed(movingForward ? 120 : 64);       // Step F4-5d: push when moving (less than before)
+			bomb->mVelY = -40;                              // Low arc: stays at the height of other Keens
+			bomb->moveDown(8<<STC);                         // Starts at Keen's chest, not his head
+		}
+		bomb->mDamage = DM_BOMB_DAMAGE;  // Step C3
+		if (m_index < 8 && SDL_GetTicks() < gDoubleUntil[m_index])
+			bomb->mDamage *= 2;  // Double damage powerup counts too
+		playSound(GameSound::KEEN_FIRE);
+		gEventManager.add(new EventSpawnObject(bomb));
+	}
+	sLastBomb[me] = bombKey;
 }
-
-
 
 // select the appropriate player frame based on what he's doing
 void CPlayer::SelectFrame()

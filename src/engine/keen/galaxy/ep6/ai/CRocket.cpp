@@ -5,6 +5,14 @@
 #include <base/interface/property_tree/property_tree.h>
 #include <engine/core/CBehaviorEngine.h>
 
+// Paso K6-1: CO-OP online: these live in NetTest.cpp
+int NetTest_GetServerLevel();
+int NetTest_GetServerStartResult();
+int NetTest_GetMySlot();
+int NetTest_GetPlayerPing(int slot);
+bool NetTest_IsDedicated();
+void NetWM_SetCarried(int idx, int how);   // lives in CMapPlayGalaxy.cpp
+
 namespace galaxy
 {
     
@@ -133,6 +141,7 @@ void CRocket::processFlying()
 	    mpCarriedPlayer->moveToForce(newPlayerPos);
 	    mpCarriedPlayer->solid = true;
 	    mpCarriedPlayer->dontdraw = false;
+	    NetWM_SetCarried(mpCarriedPlayer->getPlayerIdx(), 0);   // Paso K6-1
 	    mpCarriedPlayer = nullptr;
 	    return;
 	}
@@ -177,6 +186,18 @@ void CRocket::getTouchedBy(CSpriteObject& theObject)
 
     if( CPlayerBase *player = dynamic_cast<CPlayerBase*>(&theObject) )
     {
+        // Paso K6-1: online: the server launches the rocket; "you need a card" is only for the PC of that player
+        const bool hasCard = player->m_Inventory.Item.m_special.rocketKeycard > 0;
+        const int idx = player->getPlayerIdx();
+        if (NetTest_GetServerLevel() >= 0)
+        {
+            if (hasCard || idx != NetTest_GetMySlot())
+                return;
+        }
+        else if (!hasCard && NetTest_GetServerStartResult() == 1 && (idx != 0 || NetTest_IsDedicated()) &&
+                 NetTest_GetPlayerPing(idx) >= 0)
+            return;
+
         if(player->m_Inventory.Item.m_special.rocketKeycard > 0)
         {
             setAction(A_ROCKET_FLY);
@@ -184,6 +205,7 @@ void CRocket::getTouchedBy(CSpriteObject& theObject)
             mpCarriedPlayer = player;
             mpCarriedPlayer->solid = false;
             mpCarriedPlayer->dontdraw = true;
+            NetWM_SetCarried(idx, 1);   // Paso K6-1: the others board too (CMapPlayGalaxy.cpp)
         }
         else
         {

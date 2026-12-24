@@ -9,6 +9,8 @@
 #include "../../common/ai/CPlayerBase.h"
 #include "engine/core/CBehaviorEngine.h"
 
+extern bool DEATHMATCH;   // Paso K4-67b
+
 namespace galaxy {
 
 CFoot::CFoot(std::shared_ptr<CMap> pMap, const Uint16 foeID, const int actionID, const Uint32 x, const Uint32 y) :
@@ -25,6 +27,9 @@ CGalaxySpriteObject(pMap, foeID, x, y, 0)
 
 void CFoot::getTouchedBy(CSpriteObject &theObject)
 {
+	if (DEATHMATCH)
+		return;   // Paso K4-67b: the foot does not take anybody out of the level
+		
 	if( CPlayerBase *player = dynamic_cast<CPlayerBase*>(&theObject) )
 	{
         player->m_Inventory.addAchievementTask("A foot ahead", 1);

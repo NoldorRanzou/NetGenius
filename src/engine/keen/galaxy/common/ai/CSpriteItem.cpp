@@ -11,6 +11,21 @@
 
 #include <base/audio/Audio.h>
 #include <engine/core/CBehaviorEngine.h>
+void K4Items_Save(int level, bool isSprite, int x, int y, int pic, int foe, int sprVar);   // Paso K4-57b: lives in CPlayerBase.cpp
+bool K4_HealItem(int idx, int points);   // Paso K4-59b: lives in CPlayerBase.cpp
+#include "engine/keen/vorticon/ai/DMConfig.h"   // Paso K4-60b: Deathmatch values
+#include "engine/keen/galaxy/res/NetKeenGfx.h"  // Paso K4-60b: bomb pictures
+#include <algorithm>
+extern int gNetKeenSpriteBase;   // Paso K4-60b: lives in CEGAGraphicsGalaxy.cpp
+extern bool DEATHMATCH;           // Paso K4-69d
+int gK4Pickups[8] = {0};          // Paso K4-69c: how many items each Keen took (the client plays the sound when it grows)
+int gK4PickupSound[8] = {0};      // Paso K4-69c: the sound of the last one
+extern int gHudBombs[8];         // Paso K4-60b: bombs of each player; lives in CHUD.cpp
+int NetTest_GetServerLevel();    // Paso K4-60b: lives in NetTest.cpp (-1 = we are not a client)
+extern int gK4LaserType[8];      // Paso K4-61a: lives in CPlayerBase.cpp
+extern int gK4LaserShots[8];     // Paso K4-61a
+void NetDM_GiveShield(int idx, int ms);   // Paso K4-63a: lives in CMapPlayGalaxy.cpp
+extern Uint32 gDoubleUntil[8];            // Paso K4-64a: when each player's double damage ends; lives in CPlayerItems.cpp (Keen 1)
 
 namespace galaxy {
 
@@ -75,6 +90,9 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
 		if( relBase >= 103 && relBase <= 113 )
 		{
 			newanimsprite = got_sprite_item_pics[ep-4][4+(relBase-103)/2];
+			// Paso K4-59b: Deathmatch: points heal (then the switch below is skipped)
+			static const int itemPoints[6] = {100, 200, 500, 1000, 2000, 5000};
+			if (!K4_HealItem(pPlayer->getPlayerIdx(), itemPoints[(relBase-103)/2]))
 			switch(relBase)
 			{
 			case 103: Item.m_points += 100;	break;
@@ -100,8 +118,62 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
 			newanimsprite = got_sprite_item_pics[ep-4][10];
 			Item.m_lifes++;
             playSound( GameSound::EXTRA_LIFE );
-		}		
+		}
+		        // Paso K4-61a: the triple laser: 10 special shots (another one fills it up again)
+        if ( m_basesprite == gNetKeenSpriteBase + NK_SPR_TRIPLE )
+        {
+            const int who = pPlayer->getPlayerIdx();
+            if (who >= 0 && who < 8 && NetTest_GetServerLevel() < 0)
+            {
+                gK4LaserType[who] = 1;
+                gK4LaserShots[who] = DM_TRIPLE_SHOTS;
+            }
+            newanimsprite = m_basesprite + 124;   // CItemEffect takes 124 away
+            playSound( GameSound::GET_AMMO );
+        }
+
+		// Paso K4-62a: the rapid laser: 15 special shots
+        if ( m_basesprite == gNetKeenSpriteBase + NK_SPR_RAPID )
+        {
+            const int who = pPlayer->getPlayerIdx();
+            if (who >= 0 && who < 8 && NetTest_GetServerLevel() < 0)
+            {
+                gK4LaserType[who] = 2;
+                gK4LaserShots[who] = DM_RAPID_SHOTS;
+            }
+            newanimsprite = m_basesprite + 124;   // CItemEffect takes 124 away
+            playSound( GameSound::GET_AMMO );
+        }
+
+        // Paso K4-63a: the shield: nothing hurts him for 8 seconds
+        if ( m_basesprite == gNetKeenSpriteBase + NK_SPR_SHIELD )
+        {
+            if (NetTest_GetServerLevel() < 0)
+                NetDM_GiveShield(pPlayer->getPlayerIdx(), DM_SHIELD_MS);
+            newanimsprite = m_basesprite + 124;   // CItemEffect takes 124 away
+            playSound( GameSound::GET_AMMO );
+        }
 		
+        // Paso K4-64a: double damage for 10 seconds
+        if ( m_basesprite == gNetKeenSpriteBase + NK_SPR_DOUBLE )
+        {
+            const int who = pPlayer->getPlayerIdx();
+            if (who >= 0 && who < 8 && NetTest_GetServerLevel() < 0)
+                gDoubleUntil[who] = SDL_GetTicks() + DM_DOUBLE_MS;
+            newanimsprite = m_basesprite + 124;   // CItemEffect takes 124 away
+            playSound( GameSound::GET_AMMO );
+        }
+
+		// Paso K4-60b: a bomb: the server (or a local game) gives 3, up to 9
+		if ( m_basesprite == gNetKeenSpriteBase + NK_SPR_ICON1 )
+		{
+			const int who = pPlayer->getPlayerIdx();
+			if (who >= 0 && who < 8 && NetTest_GetServerLevel() < 0)
+				gHudBombs[who] = std::min(DM_BOMB_MAX + 0, gHudBombs[who] + DM_BOMB_PICKUP);
+			newanimsprite = gNetKeenSpriteBase + NK_SPR_ICON3 + 124;   // CItemEffect takes 124 away
+			playSound( GameSound::GET_AMMO );
+		}
+
 		// keycard (Keen 5 only)
 		if( ep == 5 && m_basesprite >= 105 && m_basesprite <= 106 )
 		{
@@ -138,6 +210,8 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
 		if( relBase >= 127 && relBase <= 128 )
 		{
 			Item.m_bullets += 5;
+			if (DEATHMATCH && Item.m_bullets > 99)   // Paso K4-69d: the HUD has only 2 digits
+				Item.m_bullets = 99;
 			newanimsprite = got_sprite_item_pics[ep-4][11];
             playSound( GameSound::GET_AMMO );
 		}
@@ -164,8 +238,31 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
 			}
             playSound( GameSound::GET_GEM );
 		}
-		
+		        // Paso K4-69c: Server: tell the client who took it which sound to play
+        {
+            const int taker = pPlayer->getPlayerIdx();
+            if (taker >= 0 && taker < 8 && NetTest_GetServerLevel() < 0)
+            {
+                const int itemPic = m_basesprite + (ep == 5 ? -5 : ep == 6 ? -1 : 0);
+                GameSound snd = GameSound::GET_AMMO;
+                if (relBase >= 118 && relBase <= 125)
+                    snd = GameSound::GET_GEM;
+                else if (itemPic >= 103 && itemPic <= 113)
+                    snd = GameSound::GET_BONUS;
+                else if (itemPic == 115)
+                    snd = GameSound::EXTRA_LIFE;
+                gK4PickupSound[taker] = int(snd);
+                gK4Pickups[taker]++;
+            }
+        }
+
         spawnObj(new CItemEffect(mpMap, 0, getXPosition(), getYPosition(), newanimsprite, FADEOUT));
+		
+        // Paso K4-57b: Deathmatch: this item comes back later (not the gems, the keycard or the extra life)
+        const bool isCard = (ep == 5 && m_basesprite >= 105 && m_basesprite <= 106);
+        const bool isLife = (m_basesprite == (ep == 5 ? 120 : ep == 6 ? 116 : 115));
+        if (!isCard && !isLife)   // Paso K4-77c: the gems come back too
+            K4Items_Save(mpMap->getLevel(), true, getXPosition(), getYPosition(), m_basesprite, mFoeID, mSprVar);
 
 		exists = false;
 	}

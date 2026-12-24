@@ -107,6 +107,12 @@ void ScrollingPlane::drawTile(GsTilemap &tilemap,
 {
     auto &scrollSfc = gVideoDriver.getScrollSurfaceVec().at(mScrollSfcIdx);
     const int drawMask = scrollSfc.getScrollSurface().width()-1;
+    
+    // NetGenius: a tile far from the camera must not be drawn: it would show up in a wrong place (ghost item)
+    const int tilesInBuffer = scrollSfc.getSquareSize() >> mTileSizeBase;
+    if (int(pos.x) < int(m_mapx) || int(pos.x) >= int(m_mapx) + tilesInBuffer ||
+        int(pos.y) < int(m_mapy) || int(pos.y) >= int(m_mapy) + tilesInBuffer)
+        return;
 
     tilemap.drawTile(scrollSfc,
                      (pos.x<<mTileSizeBase)&drawMask,

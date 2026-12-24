@@ -12,6 +12,8 @@
 #include <base/CInput.h>
 #include <base/video/CVideoDriver.h>
 
+int NetTest_GetServerStartResult();   // Paso K4-38a: lives in NetTest.cpp (1 = we are hosting)
+
 
 KeenEngine::~KeenEngine()
 {
@@ -89,6 +91,8 @@ void KeenEngine::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
         std::dynamic_pointer_cast<StartNewGameEvent>(evPtr) )
     {
         gBehaviorEngine.mDifficulty = pStart->mDifficulty;
+        extern bool DEATHMATCH;
+        DEATHMATCH = pStart->mDeathmatch;  // Menu choice: Coop or Deathmatch
         switchToGamePlayMode(pStart->mStartLevel);
         return;
     }
@@ -97,7 +101,12 @@ void KeenEngine::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
 void KeenEngine::ponder(const float deltaT)
 {
     if(gMenuController.active())
+    {
+        // Paso K4-38a: online host in Keen 4-6: the game goes on behind our menu (the clients need it)
+        if (NetTest_GetServerStartResult() == 1 && mOpenedGamePlay)   // Paso K4-38e + K4-48f7: only inside a game (not the title/intro)
+            GameEngine::ponder(deltaT);
         return;
+    }
 
     GameEngine::ponder(deltaT);
 

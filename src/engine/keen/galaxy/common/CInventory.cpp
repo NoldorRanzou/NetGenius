@@ -16,6 +16,11 @@
 
 #include "fileio/KeenFiles.h"
 
+// Paso K4-47b: trophies shared online (live in NetTest.cpp)
+void NetTest_ReportAchievement(const std::string& name, int count);
+void NetTest_AnnounceAchievement(const std::string& name);
+int NetTest_GetServerStartResult();
+
 CInventory::CInventory(const int playerIdx,
                        const int spriteVar) :
 m_HUD(Item.m_points, Item.m_lifes, Item.m_bullets,
@@ -187,10 +192,29 @@ void CInventory::operator<<(GsKit::ptree &invNode)
     achieve << invNode;
 }
 
+extern bool DEATHMATCH;   // Paso K4-49i: lives in CPlayGameLevel.cpp (Keen 1)
+
 void CInventory::addAchievementTask(const std::string which,
                                     const int numTasks)
 {
+    if (DEATHMATCH)   // Paso K4-49i: no trophies in Deathmatch
+        return;
     auto &achieve = gAchievements;
+    const auto before = achieve.getTodoMap();   // Paso K4-47b: how it was before this step
     achieve.addTaskCompletion(which, numTasks);
+
+    if (NetTest_GetServerStartResult() == 1)
+    {
+        // Server: if this step completed the trophy, everybody gets it
+        const auto after = achieve.getTodoMap();
+        const auto b = before.find(which);
+        const auto a = after.find(which);
+        if (b != before.end() && b->second > 0 && a != after.end() && a->second == 0)
+            NetTest_AnnounceAchievement(which);
+    }
+    else
+    {
+        NetTest_ReportAchievement(which, numTasks);  // Client: the server counts it for the team (offline: nothing)
+    }
 }
 

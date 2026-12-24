@@ -35,6 +35,16 @@ enum InpCmd
     IC_BACK,
     IC_QUICKSAVE,
     IC_QUICKLOAD,
+    IC_CHAT,       // Paso 214: open chat (T)
+    IC_TEAMCHAT,   // Paso 214: open team chat (Y)
+    IC_FREECAM,    // Paso 181b: spectator free camera (F)
+    IC_JOINWATCH,  // Paso 182a: spectator <-> player (J)
+    IC_SCOREBOARD, // Paso TAB2: show the scoreboard while held (TAB)
+    IC_BOMB,       // Step K1: throw a bomb (B)
+    IC_LOOKUP,     // Paso K4-78b: Deathmatch: move the view while held (W)
+    IC_LOOKDOWN,   // Paso K4-78b: (S)
+    IC_LOOKLEFT,   // Paso K4-78b: (A)
+    IC_LOOKRIGHT,  // Paso K4-78b: (D)
     MAX_COMMANDS
 };
 

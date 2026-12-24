@@ -15,6 +15,7 @@
 #include "dialog/CMessageBoxBitmapGalaxy.h"
 
 #include <base/video/CVideoDriver.h>
+extern bool DEATHMATCH;   // Paso K4-48a2: no loading message in Deathmatch
 
 namespace galaxy {
 
@@ -56,7 +57,7 @@ bool CWorldMap::init()
 
     gEffectController.setupEffect(new CColorMerge(8));
 	
-	if(!gSaveGameController.busy())
+	if(!gSaveGameController.busy() && !DEATHMATCH)   // Paso K4-48a2
 	{
         assert(0 < mInventoryVec.size());
         showModalMsgWithBmp(mInventoryVec[0].mSpriteVar,

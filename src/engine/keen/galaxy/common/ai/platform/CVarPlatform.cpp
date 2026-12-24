@@ -11,6 +11,7 @@
 #include <graphics/GsGraphics.h>
 #include <engine/core/CBehaviorEngine.h>
 #include <fileio/KeenFiles.h>
+#include <algorithm>   // Paso K4-77b
 
 namespace galaxy {
 
@@ -86,6 +87,28 @@ deserialize(GsKit::ptree &node)
 
 
 
+// Paso K4-77b
+void CVarPlatform::netAim(const int dirX, const int dirY)
+{
+    mNetAimed = true;
+    xDirection = dirX;
+    yDirection = dirY;
+
+    auto nextBlock = [](const int pos, const int dir)
+    {
+        const int block = 1<<CSF;
+        if(dir > 0)
+            return ((pos + block - 1)>>CSF)<<CSF;   // the next one
+        if(dir < 0)
+            return (pos>>CSF)<<CSF;                 // the one before
+        return ((pos + block/2)>>CSF)<<CSF;         // the nearest one
+    };
+
+    target.x = nextBlock(getXPosition(), dirX);
+    target.y = nextBlock(getYPosition(), dirY);
+}
+
+
 void CVarPlatform::process()
 {
     int xBlockPos = target.x - getXPosition();
@@ -134,6 +157,13 @@ void CVarPlatform::process()
     else if(xDirection == LEFT)
     {
         speed.x = -MOVE_SPEED;
+    }
+
+    // Paso K4-77b: Client: go straight to the next block, even if we are a little out of the path
+    if(mNetAimed)
+    {
+        speed.x = std::max(-MOVE_SPEED, std::min(MOVE_SPEED, target.x - getXPosition()));
+        speed.y = std::max(-MOVE_SPEED, std::min(MOVE_SPEED, target.y - getYPosition()));
     }
     
     movePlat(speed);

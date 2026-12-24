@@ -184,8 +184,18 @@ void CPlayer::setDefaultStartValues()
 }
 
 // This function should be called, when the worldmap starts or any level is started
+void CPlayer_RestoreDoorPictures();   // Paso K23-4: lives in CPlayerLevel.cpp
+
 void CPlayer::setupforLevelPlay()
 {
+    // Paso K23-4: a new map: forget everything that belonged to the old one
+    pSupportedbyobject = nullptr;     // the platform or Scrub under this Keen does not exist any more
+    beingteleported = false;          // neither does the teleporter (or Messie) that was carrying it
+    hideplayer = false;
+    level_done = LEVEL_NOT_DONE;      // it is not walking through the exit door any more
+    level_done_timer = 0;
+    CPlayer_RestoreDoorPictures();
+
     plastfalling = true;
     solid = true;
     pShowDir.x = RIGHT;
@@ -946,7 +956,7 @@ void CPlayer::freeze()
       return;
     }
 
-  if ( gBehaviorEngine.mCheatmode.god )
+  if ( Cheat_God(m_index) )
     {
       return;
     }

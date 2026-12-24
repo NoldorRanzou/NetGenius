@@ -9,6 +9,9 @@
 #include <base/GsLogging.h>
 
 #include "CMeep.h"
+#include "CCarrier.h"
+
+bool NetTest_IsSlotActive(int slot);   // Paso K23-1: lives in NetTest.cpp (without a network game: always true)
 
 CVorticonSpriteObjectAI::CVorticonSpriteObjectAI(std::shared_ptr<CMap> p_map,
                      std::vector< std::unique_ptr<CVorticonSpriteObject> > &objvect,
@@ -103,7 +106,7 @@ void CVorticonSpriteObjectAI::process()
                 std::vector<CPlayer>::iterator it_player = m_Player.begin();
                 for( ; it_player != m_Player.end() ; it_player++ )
                 {
-                    if (!it_player->pdie)
+                    if (!it_player->pdie && NetTest_IsSlotActive(it_player->m_index))   // Paso K23-1: skip the empty seats
                     {
                         if(object.isNearby(*it_player))
                         {
@@ -112,7 +115,9 @@ void CVorticonSpriteObjectAI::process()
                                 object.getTouchedBy(*it_player);
                                 object.touchPlayer = true;
                                 object.touchedBy = it_player->m_index;
-                                break;
+                                // Paso K23-1: a platform can carry several Keens
+                                if (dynamic_cast<CCarrier*>(&object) == nullptr)
+                                    break;
                             }
                         }
                     }
@@ -150,6 +155,9 @@ void CVorticonSpriteObjectAI::process()
         // Try always to remove the last objects if they aren't used anymore!
         if(!m_Objvect.back()->exists)
         {
+            // Paso K23-4: a Keen may still be standing on it: let it go before the object is destroyed
+            if (CCarrier *carrier = dynamic_cast<CCarrier*>(m_Objvect.back().get()))
+                carrier->releaseRiders();
             m_Objvect.pop_back();
         }
     }

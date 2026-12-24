@@ -4,6 +4,14 @@
 
 #include <engine/core/CBehaviorEngine.h>
 
+// Paso K6-1: CO-OP online: these live in NetTest.cpp
+int NetTest_GetServerLevel();
+int NetTest_GetServerStartResult();
+int NetTest_GetMySlot();
+int NetTest_GetPlayerPing(int slot);
+bool NetTest_IsDedicated();
+void NetTest_SendGemPlaced(int tx, int ty);   // "I used the thing at this place"
+
 namespace galaxy
 {
     
@@ -82,6 +90,13 @@ void CGrabbiter::getTouchedBy(CSpriteObject& theObject)
     
     if( CPlayerBase *player = dynamic_cast<CPlayerBase*>(&theObject) )
     {
+        // Paso K6-1: online, he only talks to the player of this PC (each PC stops its own Keen)
+        const int idx = player->getPlayerIdx();
+        if (NetTest_GetServerLevel() >= 0 ? idx != NetTest_GetMySlot()
+                                          : (NetTest_GetServerStartResult() == 1 && (idx != 0 || NetTest_IsDedicated()) &&
+                                             NetTest_GetPlayerPing(idx) >= 0))
+            return;
+
         const int diffX = getXMidPos()-player->getXMidPos();
         player->moveXDir(-diffX/4);
 
@@ -90,6 +105,7 @@ void CGrabbiter::getTouchedBy(CSpriteObject& theObject)
         if(player->m_Inventory.Item.m_special.sandwich > 0)
         {
             player->m_Inventory.Item.m_special.sandwich--;
+            NetTest_SendGemPlaced(getXMidPos()>>CSF, getYMidPos()>>CSF);   // Paso K6-1: the server's one sleeps too
 
             // Show grabbiter message
             showMsg(sprVar, gBehaviorEngine.getString("KEEN_GRABBITER_SLEEPY") );

@@ -28,6 +28,99 @@
 #include "engine/core/scrollingplane.h"
 #include "engine/core/CPlanes.h"
 #include <fstream>
+#include "NetKeenGfx.h"       // Paso K4-60a: bomb pictures of NetKeen
+
+int gNetKeenSpriteBase = 0;   // Paso K4-60a: number of the first NetKeen sprite
+bool gNetKeenPack = false;    // Paso K4-76a: this game folder has the blocks of NetKeen (file NKTILES.CK4)
+
+#include <algorithm>
+#include <fstream>              // Paso K4-66b
+#include <mutex>                // Paso K23-4
+#include "NetKeenSkins.h"     // Paso K4-66a: the other characters of NetKeen
+
+// Paso K4-66a: character of each player (0 = normal Keen). For now fixed, only to see them
+extern const int gK4SkinCount = NK_SKINS;   // Paso K4-75d: how many characters there are; NetTest.cpp uses it too
+int gK4Skin[8] = {0};   // Paso K4-66b: everybody starts as the normal Keen
+static int sPaintedSkin[8] = {0};                  // what each player's sprites look like now
+static std::vector<GsSprite> sNormalSprites[8];    // each player's own Keen, to go back to it
+// Paso K23-4: the pictures are loaded in the background while the game keeps running.
+// Nobody may paint the characters until all the pictures are there (the game could close by itself while loading)
+static bool sSpritesReady = false;
+static std::mutex sSkinMutex;
+
+// Paso K4-66b: my own character (0-11), chosen in PLAYER SETUP and kept in playerskin.txt
+static int loadMySkin()
+{
+    std::ifstream file("playerskin.txt");
+    int skin = 0;
+    if (!(file >> skin) || skin < 0 || skin >= NK_SKINS)   // Paso K4-75d
+        skin = 0;
+    return skin;
+}
+static int sMySkin = loadMySkin();
+extern bool DEATHMATCH;        // Paso K4-67c: lives in CPlayGameLevel.cpp
+extern bool gTeams;            // Paso K4-67d: the TEAMS option; lives in CPlayGameLevel.cpp
+int NetTest_GetPlayerTeam(int slot);   // Paso K4-67d: lives in NetTest.cpp (0 = RED, 1 = BLUE)
+int NetTest_GetMySkinSlot();   // Paso K4-66c: lives in NetTest.cpp (-1 = we have no Keen of our own)
+
+int NetKeen_GetMySkin()
+{
+    return sMySkin;
+}
+
+// Paints the players whose character changed. Paso K56-1: Keen 4, 5 and 6
+static void paintChangedSkins()
+{
+    if (gBehaviorEngine.getEpisode() < 4 || gBehaviorEngine.getEpisode() > 6)   // Paso K56-1
+        return;
+    // Paso K4-66b: put my character on my own Keen (my player number changes when I connect)
+    static int lastSlot = 0;
+    const int mySlot = NetTest_GetMySkinSlot();   // Paso K4-66c
+    if (mySlot >= 0 && mySlot < 8)
+    {
+        if (mySlot != lastSlot)
+            gK4Skin[lastSlot] = 0;
+        lastSlot = mySlot;
+        gK4Skin[mySlot] = sMySkin;
+    }
+    for (int i = 0; i < 8; i++)
+    {
+        const int skin = (DEATHMATCH && gK4Skin[i] < NK_SKINS) ? gK4Skin[i] : 0;   // Paso K4-67c: CO-OP: everybody is the normal Keen
+        // Paso K4-67d: TEAMS: the character wears red (1) or blue (2)
+        const int team = (skin > 0 && gTeams) ? (NetTest_GetPlayerTeam(i) == 1 ? 2 : 1) : 0;
+        const int look = skin + NK_SKINS*team;   // Paso K4-75d
+        if (sNormalSprites[i].empty() || look == sPaintedSkin[i])
+            continue;
+        NetKeen_PaintSkin(i, skin, sNormalSprites[i], team);
+        sPaintedSkin[i] = look;
+    }
+}
+
+// Paso K23-4: the game calls this all the time; while the pictures are loading there is nothing to do
+void NetKeen_UpdateSkins()
+{
+    std::lock_guard<std::mutex> lock(sSkinMutex);
+    if (sSpritesReady)
+        paintChangedSkins();
+}
+
+// Paso K4-67d: true if this player's own sprites already show a character (so TEAMS must not swap them for a red or blue Keen)
+bool NetKeen_HasCharacter(const int slot)
+{
+    return gBehaviorEngine.getEpisode() >= 4 && slot >= 0 && slot < 8 && (sPaintedSkin[slot] % NK_SKINS) != 0;   // Paso K4-75d
+}
+
+// Paso K4-66b: the menu calls this when we choose another character
+void NetKeen_SetMySkin(const int skin)
+{
+    if (skin < 0 || skin >= NK_SKINS || skin == sMySkin)
+        return;
+    sMySkin = skin;
+    std::ofstream file("playerskin.txt");
+    if (file)
+        file << skin << "\n";
+    NetKeen_UpdateSkins();
+}
 #include <cstring>
 #include <string>
 #include <SDL.h>
@@ -262,8 +355,82 @@ bool CEGAGraphicsGalaxy::loadData()
     gGraphics.createEmptyTilemaps(4);
 
     gLogging.ftextOut("Loading 16x16 tiles ...\n<br>");
-    if(!readTilemaps(curEpInfo.Num16Tiles, 4, 18,
-                     curEpInfo.Index16Tiles,
+    // Paso K4-76a: a folder with the maps of NetKeen brings its own blocks in NKTILES.CK4:
+    // "NKT1", how many normal blocks (2 bytes), how many masked blocks (2 bytes),
+    // the properties of the blocks (same order as in the EXE), then the pictures
+    size_t num16 = curEpInfo.Num16Tiles,       index16 = curEpInfo.Index16Tiles;
+    size_t numMask = curEpInfo.Num16MaskedTiles, indexMask = curEpInfo.Index16MaskedTiles;
+    gNetKeenPack = false;
+    if(episode == 4)
+    {
+        std::ifstream nkFile;
+        if(OpenGameFileR(nkFile, getResourceFilename("NKTILES.CK4", gKeenFiles.gameDir, false, false), std::ios::binary))
+        {
+            std::vector<unsigned char> nk((std::istreambuf_iterator<char>(nkFile)), std::istreambuf_iterator<char>());
+            const size_t nBg   = (nk.size() > 8) ? size_t(nk[4] | (nk[5] << 8)) : 0;
+            const size_t nMask = (nk.size() > 8) ? size_t(nk[6] | (nk[7] << 8)) : 0;
+            const size_t propSize = 2*nBg + 7*nMask;
+            const bool good = nBg > 0 && nMask > 0 && nk[0] == 'N' && nk[1] == 'K' && nk[2] == 'T' && nk[3] == '1' &&
+                              nk.size() == 8 + propSize + nBg*128 + nMask*160;
+            if(!good)
+                gLogging.ftextOut("NKTILES.CK4 is damaged: using the normal blocks\n<br>");
+            else
+            {
+                // 1) The properties: what is solid, what is animated, doors, poles, switches...
+                const unsigned char *prop = &nk[8];
+                auto &bg = gBehaviorEngine.getTileProperties(0);
+                bg.assign(nBg, CTileProperties());
+                for(size_t j = 0; j < nBg; j++)
+                {
+                    const int next = static_cast<Sint8>(prop[nBg + j]);
+                    const int to = int(j) + next;
+                    bg[j].animationTime = prop[j];
+                    if(to < 0 || to >= int(nBg))
+                        continue;
+                    bg[j].nextTile = next;
+                    bg[to].prevTile = int(j);
+                }
+                const unsigned char *mp = prop + 2*nBg;
+                auto &mask = gBehaviorEngine.getTileProperties(1);
+                mask.assign(nMask, CTileProperties());
+                for(size_t j = 0; j < nMask; j++)
+                {
+                    mask[j].bup    = mp[j];
+                    mask[j].bright = mp[j + nMask];
+                    mask[j].bdown  = mp[j + 2*nMask];
+                    mask[j].bleft  = mp[j + 3*nMask];
+                    mask[j].behaviour     = mp[j + 5*nMask];
+                    mask[j].animationTime = mp[j + 6*nMask];
+                    const int next = static_cast<Sint8>(mp[j + 4*nMask]);
+                    const int to = int(j) + next;
+                    if(to < 0 || to >= int(nMask))
+                        continue;
+                    mask[j].nextTile = next;
+                    mask[to].prevTile = int(j);
+                }
+
+                // 2) The pictures: put them after the ones of the game, and read the blocks from there
+                num16 = nBg;
+                numMask = nMask;
+                index16 = m_egagraph.size();
+                indexMask = index16 + nBg;
+                m_egagraph.resize(index16 + nBg + nMask);
+                const unsigned char *pic = prop + propSize;
+                for(size_t j = 0; j < nBg + nMask; j++)
+                {
+                    const size_t len = (j < nBg) ? 128 : 160;
+                    m_egagraph[index16 + j].len = len;
+                    m_egagraph[index16 + j].data.assign(pic, pic + len);
+                    pic += len;
+                }
+                gNetKeenPack = true;
+                gLogging.ftextOut("NetKeen blocks loaded from NKTILES.CK4\n<br>");
+            }
+        }
+    }
+
+    if(!readTilemaps(num16, 4, 18,
+                     index16,
                      gGraphics.getTileMap(0), false))
     {
         gLogging.ftextOut("Loading 16x16 tiles.\n<br>");
@@ -271,8 +438,8 @@ bool CEGAGraphicsGalaxy::loadData()
     }
 
     gLogging.ftextOut("Loading 16x16 masked tiles ...\n<br>");
-    if(!readMaskedTilemaps(curEpInfo.Num16MaskedTiles, 4, 18,
-                           curEpInfo.Index16MaskedTiles,
+    if(!readMaskedTilemaps(numMask, 4, 18,   // Paso K4-76a
+                           indexMask,
                            gGraphics.getTileMap(1), false))
     {
         gLogging.ftextOut("Loading 16x16 masked tiles failed.\n<br>");
@@ -1562,8 +1729,13 @@ struct SpriteFilesFiller
 bool CEGAGraphicsGalaxy::readSprites( const size_t numSprites,
                                       const size_t indexSprite )
 {
+    {
+        std::lock_guard<std::mutex> lock(sSkinMutex);   // Paso K23-4
+        sSpritesReady = false;
+    }
+
     // Create all the sprites
-    gGraphics.createEmptySprites(4, numSprites);
+    gGraphics.createEmptySprites(10, numSprites + NK_SPR_COUNT);  // Paso K4-60a: 8 players + 2 teams + the NetKeen pictures
 
     const auto exeInfo = static_cast<int>(getExecutableInfoIndex());
 
@@ -1701,6 +1873,10 @@ bool CEGAGraphicsGalaxy::readSprites( const size_t numSprites,
 
     }
 
+    // Paso K4-60a: the NetKeen pictures go right after the last sprite of the game
+    gNetKeenSpriteBase = int(numSprites);
+    NetKeen_LoadSprites(gNetKeenSpriteBase);
+    gLogging.textOut(FONTCOLORS::GREEN, "[NET] K4 NetKeen sprites loaded from number " + std::to_string(gNetKeenSpriteBase) + "\n");
 
     const std::string gfxDir = "gfx";
     const std::string spritesDir = "sprites";
@@ -1741,7 +1917,7 @@ bool CEGAGraphicsGalaxy::readSprites( const size_t numSprites,
     const auto SpriteOrigVec = gGraphics.getSpriteVec(0);
 
     // Copy the sprites
-    for( unsigned int i=1 ; i<4 ; i++ )
+    for( unsigned int i=1 ; i<10 ; i++ )  // NetGenius: 8 players + Paso K4-55b: 2 teams
     {
         gGraphics.getSpriteVec(i) = SpriteOrigVec;
     }
@@ -1792,7 +1968,65 @@ bool CEGAGraphicsGalaxy::readSprites( const size_t numSprites,
             sprite.exchangeSpriteColor( 10, 13, 0 );
         }
     }
+    
+    // NetGenius: Fifth Player (light blue helmet, grey shirt)
+    {
+        auto &SpriteVecPlayer5 = gGraphics.getSpriteVec(4);
+        for( auto &sprite : SpriteVecPlayer5)
+        {
+            // Helmet: yellow becomes light blue (one way only)
+            sprite.replaceSpriteColor( 14, 11, 0 );
+            sprite.replaceSpriteColor( 6, 3, 0 );
 
+            // Shirt: purple becomes grey (one way only)
+            sprite.replaceSpriteColor( 13, 7, 0 );
+            sprite.replaceSpriteColor( 5, 8, 0 );
+        }
+    }
+    
+    // NetGenius: Sixth Player (grey helmet, light blue shirt)
+    for( auto &sprite : gGraphics.getSpriteVec(5) )
+    {
+        sprite.replaceSpriteColor( 14, 7, 0 );   // helmet: yellow -> grey
+        sprite.replaceSpriteColor( 6, 8, 0 );
+        sprite.replaceSpriteColor( 13, 11, 0 );  // shirt: purple -> light blue
+        sprite.replaceSpriteColor( 5, 3, 0 );
+    }
+
+    // NetGenius: Seventh Player (light blue helmet, red shirt)
+    for( auto &sprite : gGraphics.getSpriteVec(6) )
+    {
+        sprite.replaceSpriteColor( 14, 11, 0 );  // helmet: yellow -> light blue
+        sprite.replaceSpriteColor( 6, 3, 0 );
+        sprite.replaceSpriteColor( 13, 12, 0 );  // shirt: purple -> red
+        sprite.replaceSpriteColor( 5, 4, 0 );
+    }
+
+    // NetGenius: Eighth Player (grey helmet, green shirt)
+    for( auto &sprite : gGraphics.getSpriteVec(7) )
+    {
+        sprite.replaceSpriteColor( 14, 7, 0 );   // helmet: yellow -> grey
+        sprite.replaceSpriteColor( 6, 8, 0 );
+        sprite.replaceSpriteColor( 13, 10, 0 );  // shirt: purple -> green
+        sprite.replaceSpriteColor( 5, 2, 0 );
+    }
+    // Paso K4-55b: RED team (helmet and shirt red)
+    for( auto &sprite : gGraphics.getSpriteVec(8) )
+    {
+        sprite.replaceSpriteColor( 14, 12, 0 );  // helmet: yellow -> red
+        sprite.replaceSpriteColor( 6, 4, 0 );
+        sprite.replaceSpriteColor( 13, 12, 0 );  // shirt: purple -> red
+        sprite.replaceSpriteColor( 5, 4, 0 );
+    }
+
+    // Paso K4-55b: BLUE team (helmet and shirt blue)
+    for( auto &sprite : gGraphics.getSpriteVec(9) )
+    {
+        sprite.replaceSpriteColor( 14, 9, 0 );   // helmet: yellow -> blue
+        sprite.replaceSpriteColor( 6, 1, 0 );
+        sprite.replaceSpriteColor( 13, 9, 0 );   // shirt: purple -> blue
+        sprite.replaceSpriteColor( 5, 1, 0 );
+    }
 
     const std::string playerDir = "player";
     const std::string playersPathList = JoinPaths(gKeenFiles.gameDir,
@@ -1865,6 +2099,16 @@ bool CEGAGraphicsGalaxy::readSprites( const size_t numSprites,
 
         numSpriteVar++;
     }
+
+    // Paso K4-66a: remember each player's own Keen, then paint the characters
+    std::lock_guard<std::mutex> lock(sSkinMutex);   // Paso K23-4
+    for (int i = 0; i < 8; i++)
+    {
+        sNormalSprites[i] = gGraphics.getSpriteVec(i);
+        sPaintedSkin[i] = 0;
+    }
+    paintChangedSkins();
+    sSpritesReady = true;   // Paso K23-4
 
     return true;
 }

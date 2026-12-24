@@ -51,6 +51,23 @@
 
 #include <base/interface/property_tree/xml_parser.h>
 
+// Paso 83: Network functions (defined in NetTest.cpp)
+int NetTest_GetServerGameEpisode();
+std::string NetTest_GetServerGameFolder();  // Paso 86
+extern bool gNetGameReady;  // Paso 91b: lives in NetTest.cpp
+int NetTest_GetClientStatus();          // Paso 187b: lives in NetTest.cpp
+std::string NetTest_GetRejectReason();  // Paso 187b
+void NetTest_StopClient();              // Paso 187b
+std::string NetTest_GetCfgGame();       // Paso 115d: lives in NetTest.cpp
+static std::string sNetAutoLaunched;  // Paso 89: server game we auto started, like "1|keen1dm" ("" = none)
+void NetTest_DownloadServerFolder();     // Paso 412b: lives in NetTest.cpp
+int NetTest_GetFolderState();            // Paso 412b
+std::string NetTest_GetFolderTarget();   // Paso 412b
+std::string NetTest_GetFolderText();     // Paso 412b
+bool NetTest_IsGetFolderTest();          // Paso 412b
+void NetTest_CancelFolderDownload();     // Paso 412e
+static bool sNetFolderWait = false;      // Paso 412b: true while the server's folder downloads
+
 /// Main Class implementation
 GameLauncher::GameLauncher() :
 mLauncherDialog(CGUIDialog(GsRect<float>(0.1f, 0.1f, 0.8f, 0.85f),
@@ -246,15 +263,10 @@ bool GameLauncher::setupMenu()
     std::shared_ptr<CGUIBanner> guiBanner;
     mLauncherDialog.passTagToRef("GUIBannerText", guiBanner);
 
-    guiBanner->setText("Commander Genius " CGVERSION "\n"
-                       "by Gerstrong,\n"
-                       "Zilem,\n"
-                       "Tulip,\n"
-                       "Albert Zeyer,\n"
-                       "Pelya,\n"
-                       "Elias Oenal,\n"
-                       "Gagster,\n"
-                       "and many CG Contributors\n");
+    #define NETGENIUS_VERSION "1.0"  // Paso 508: NetGenius version (change it on each release)
+    guiBanner->setText("NetGenius " NETGENIUS_VERSION "\n"
+                       "by Noldor Ranzou\n"
+                       "based on Commander Genius " CGVERSION "\n");
 
     if(!gamesDetected)
     {
@@ -591,6 +603,9 @@ bool GameLauncher::start()
 {
     // CRC init when Launcher starts.
     crc32_init();
+    
+    // Paso 91b: we are in the game selector: no game is ready (the server tells the clients)
+    gNetGameReady = false;
 
     SDL_ShowCursor(gVideoDriver.getVidConfig().mShowCursor ? SDL_ENABLE : SDL_DISABLE);
 
@@ -1068,7 +1083,180 @@ void GameLauncher::ponder(const float deltaT)
             mpStartButton->enable(false);
         }
     }
+    
+    // Paso 187b: Client: the server refused us while we are still in this menu -> say why
+    {
+        const int st = NetTest_GetClientStatus();
+        if (st == 5 || st == 7)  // 5 = server full, 7 = rejected (for example SPECTATORS FULL)
+        {
+            const std::string why = (st == 5) ? std::string("SERVER FULL") : NetTest_GetRejectReason();
+            NetTest_StopClient();  // Hang up: there is no game to join
+            gLogging.textOut("[NET] Refused by server: " + why + "\n");
+            showMessageBox("REJECTED BY SERVER:\n" + why);
+            return;
+        }
+    }
 
+    // Paso 83: Client: start the same game as the server (only once)
+    const std::string netGameKey = std::to_string(NetTest_GetServerGameEpisode()) + "|" + NetTest_GetServerGameFolder();  // Paso 89
+    if(mChosenGame < 0 && NetTest_GetServerGameEpisode() > 0 && netGameKey != sNetAutoLaunched)
+    {
+        sNetAutoLaunched = netGameKey;
+        const int serverEp = NetTest_GetServerGameEpisode();
+        int found = -1;
+
+        // Paso 86: first look for the same folder name (keen1 and keen1dm are both episode 1)
+        // Paso 412b: with the test option "-getfolder" we act as if we did not have it
+        const std::string serverFolder = NetTest_GetServerGameFolder();
+        for(int i = 0; i < int(mEntries.size()) && !serverFolder.empty() && !NetTest_IsGetFolderTest(); i++)
+        {
+            if(mEntries[i].episode == serverEp &&
+               stringcaseequal(filterGameName(mEntries[i].path), serverFolder))
+            {
+                found = i;
+                break;
+            }
+        }
+
+        // Paso 412b: we don't have that folder and it is Keen 1 or Keen 4 (shareware): download it
+        if(found < 0 && !serverFolder.empty() && (serverEp == 1 || serverEp == 4))
+        {
+            sNetFolderWait = true;
+            NetTest_DownloadServerFolder();
+            gLogging.textOut("[NET] Downloading the server game folder " + serverFolder + "\n");
+        }
+
+        // No folder with that name: use the episode only
+        if(found < 0 && !sNetFolderWait)
+        {
+            for(int i = 0; i < int(mEntries.size()); i++)
+            {
+                if(mEntries[i].episode == serverEp)
+                {
+                    if(found < 0 || (mEntries[found].demo && !mEntries[i].demo))  // Full game wins over demo
+                        found = i;
+                }
+            }
+        }
+
+        if(found >= 0)
+        {
+            gLogging.textOut("[NET] Starting the server game automatically\n");
+            if(mpGSSelList) mpGSSelList->setSelection(found);
+            gEventManager.add(new GMStart());  // Same as pressing "Start"
+        }
+        else if(!sNetFolderWait)
+        {
+            // Paso 87: we don't have it: tell the player on screen
+            const std::string gameName = (serverEp == 7) ? std::string("KEEN DREAMS")
+                                                         : "KEEN " + itoa(serverEp);
+            gLogging.textOut("[NET] We don't have the server game: " + gameName + "\n");
+            showMessageBox("YOU NEED " + gameName + "\nINSTALLED TO JOIN");
+        }
+    }
+
+    // Paso 412c: Client: waiting for the server's folder. When it is complete, add it and start it.
+    if(sNetFolderWait && mChosenGame < 0)
+    {
+        const int folderState = NetTest_GetFolderState();
+        if(folderState == 3)
+        {
+            sNetFolderWait = false;
+            const std::string folder = NetTest_GetFolderTarget();
+            const size_t before = mEntries.size();
+            scanExecutables(JoinPaths(DIR_GAMES, folder));  // Looks only in the new folder
+            mPreviewBmpPtrVec.resize(mEntries.size());
+            if(mEntries.size() > before)
+            {
+                setChosenGame(int(before));  // The new folder is the last one of the list
+                ExecutableListFiller exefileslist;
+                FindFiles(exefileslist, getDirectory(mChosenGame), false, FM_REG);
+                if(!exefileslist.list.empty())
+                    mExecFilename = *(exefileslist.list.begin());
+                setupModsDialog();  // Same as pressing "Start"
+                gLogging.textOut("[NET] Downloaded folder " + folder + " ready: starting it\n");
+            }
+            else
+                showMessageBox("DOWNLOADED " + folder + "\nBUT IT CANNOT BE STARTED");
+        }
+        else if(folderState == 4)
+        {
+            sNetFolderWait = false;
+            showMessageBox("COULD NOT DOWNLOAD\nTHE SERVER GAME\n(see client_log.txt)");
+        }
+    }
+
+    // Paso 115d: dedicated server: open the game folder from server.cfg by itself (only once)
+    {
+        static bool sCfgGameTried = false;
+        const std::string cfgGame = NetTest_GetCfgGame();
+        if (!sCfgGameTried && mChosenGame < 0 && !cfgGame.empty() && !mEntries.empty())
+        {
+            sCfgGameTried = true;
+            int found = -1;
+            for (int i = 0; i < int(mEntries.size()); i++)
+            {
+                if (stringcaseequal(filterGameName(mEntries[i].path), cfgGame))
+                {
+                    found = i;
+                    break;
+                }
+            }
+            if (found >= 0)
+            {
+                gLogging.textOut("[NET] Dedicated: opening game folder " + cfgGame + "\n");
+                if (mpGSSelList) mpGSSelList->setSelection(found);
+                gEventManager.add(new GMStart());  // Same as pressing "Start"
+            }
+            else
+            {
+                gLogging.textOut("[NET] Dedicated: game folder " + cfgGame + " not found\n");
+            }
+        }
+    }
+
+        // Paso 412e: while the server's folder downloads, the game list is locked. ESC cancels.
+    if(sNetFolderWait)
+    {
+        const bool closeWindow = gInput.getExitEvent();
+        if(closeWindow || gInput.getPressedKey(KQUIT))
+        {
+            sNetFolderWait = false;
+            NetTest_CancelFolderDownload();  // Throws away the half folder
+            NetTest_StopClient();            // Hang up: now it is the normal game list
+            gLogging.textOut("[NET] Folder download cancelled\n");
+            if(!closeWindow)
+            {
+                showMessageBox("DOWNLOAD CANCELLED");
+                return;
+            }
+        }
+        else
+            return;  // Locked: the list does not react to keys or mouse
+    }
+
+    // Paso K4-31a: Client: while connecting (or connected, waiting for the server's game) the list is locked. ESC cancels.
+    if (mChosenGame < 0 && !sNetFolderWait)
+    {
+        const int st = NetTest_GetClientStatus();  // 1 = connecting, 2 = connected
+        // Paso K4-31b: once we entered the server's game, coming back here by ourselves is free
+        if (st == 1 || (st == 2 && netGameKey != sNetAutoLaunched))
+        {
+            const bool closeWindow = gInput.getExitEvent();
+            if (closeWindow || gInput.getPressedKey(KQUIT))
+            {
+                NetTest_StopClient();  // Hang up: now it is the normal game list
+                gLogging.textOut("[NET] Connection cancelled in the game list\n");
+                if (!closeWindow)
+                {
+                    showMessageBox("CONNECTION CANCELLED");
+                    return;
+                }
+            }
+            else
+                return;  // Locked: the list does not react to keys or mouse
+        }
+    }
 
     if(!mDonePatchSelection && mChosenGame < 0)
     {
@@ -1152,6 +1340,26 @@ void GameLauncher::render()
     // Do the rendering of external dialogs
     if(mpPatchDialog)
         mpPatchDialog->processRendering();
+        
+    // Paso 412d: Client: show the progress of the folder download
+    if(sNetFolderWait)
+    {
+        auto &font = gGraphics.getFontLegacy(0);
+        font.drawFont(gVideoDriver.getBlitSurface(), NetTest_GetFolderText() + "  (ESC = CANCEL)", 8, 8, true);
+    }
+    
+    // Paso K4-31a: Client: say why the game list is locked
+    if (!sNetFolderWait && mChosenGame < 0)
+    {
+        const int st = NetTest_GetClientStatus();
+        const std::string netGameKey = std::to_string(NetTest_GetServerGameEpisode()) + "|" + NetTest_GetServerGameFolder();
+        if (st == 1 || (st == 2 && netGameKey != sNetAutoLaunched))  // Paso K4-31b
+        {
+            auto &font = gGraphics.getFontLegacy(0);
+            const std::string txt = (st == 1) ? "CONNECTING TO SERVER..." : "CONNECTED! WAITING FOR THE SERVER GAME...";
+            font.drawFont(gVideoDriver.getBlitSurface(), txt + "  (ESC = CANCEL)", 8, 8, true);
+        }
+    }
 }
 
 

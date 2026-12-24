@@ -10,7 +10,7 @@
  */
 
 #include "ai/CPlayer.h"
-
+#include "ai/DMConfig.h"  // Step C2: Deathmatch tuning values
 #include <base/audio/Audio.h>
 #include "graphics/GsGraphics.h"
 #include "engine/core/spritedefines.h"
@@ -22,6 +22,148 @@
 #include <base/GsEventContainer.h>
 
 #include <fileio/KeenFiles.h>
+
+#include <vector>
+#include <algorithm>
+#include <base/video/CVideoDriver.h>
+#include <map>
+#include <SDL.h>
+#include <base/GsLogging.h>
+#include <string>
+
+// Deathmatch: picked-up items come back after a while
+struct RespawnItem { int x; int y; Uint16 tile; Uint32 when; };
+static std::vector<RespawnItem> gRespawnItems;
+int gItemRespawnMs = 20000;  // Paso 130: time until items come back (0 = never). The menu changes it.
+extern bool DEATHMATCH;  // Step F2-2: lives in CPlayGameLevel.cpp
+Uint32 gDoubleUntil[8] = {0};  // Step D1: time (ms) when each player's double damage ends
+
+// Called every frame from CPlayGameLevel.cpp: puts back items whose time has come
+void RespawnItems_Update(CMap* map)
+{
+	const Uint32 now = SDL_GetTicks();
+	for (size_t k = 0; k < gRespawnItems.size(); )
+	{
+		if (now >= gRespawnItems[k].when)
+		{
+			map->changeTile(gRespawnItems[k].x, gRespawnItems[k].y, gRespawnItems[k].tile);
+						gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] Restored tile " + std::to_string(gRespawnItems[k].tile) + "<br>");
+			gRespawnItems.erase(gRespawnItems.begin() + k);
+		}
+		else
+			k++;
+	}
+}
+
+// Called on a new level: forget the old list
+void RespawnItems_Clear()
+{
+	gRespawnItems.clear();
+}
+
+// Paso K4-39e: after a pause, every waiting item comes back later by the time the game was stopped
+void RespawnItems_Shift(Uint32 gap)
+{
+	for (auto &it : gRespawnItems)
+		it.when += gap;
+}
+
+// Paso K23-4: ---------- power items in Keen 2 and 3 ----------
+// Those games have no items for the special lasers, the shield or the bombs. In Deathmatch, some of the
+// point items of the level become power items. Every PC reads the same map, so all of them choose the same ones.
+static std::map<Uint32, int> gPowerItems;   // place in the map -> what it gives (the same numbers as the Keen 1 items)
+
+// true = this game needs the power items and the bomb pictures (Keen 2 and 3)
+bool DM_NewItems()
+{
+	return gBehaviorEngine.getEpisode() == 2 || gBehaviorEngine.getEpisode() == 3;
+}
+
+static Uint32 powerKey(const int x, const int y)
+{
+	return (Uint32(y) << 16) | Uint32(x);
+}
+
+// 0 = a normal item, 11 = triple laser, 12 = rapid laser, 13 = shield, 14 = double damage, 16 = bombs
+static int powerAt(const int x, const int y)
+{
+	const auto it = gPowerItems.find(powerKey(x, y));
+	return (it == gPowerItems.end()) ? 0 : it->second;
+}
+
+static int powerSprite(const int power)
+{
+	switch (power)
+	{
+		case 11: return DM_SPR_ITEM_TRIPLE;
+		case 12: return DM_SPR_ITEM_RAPID;
+		case 13: return DM_SPR_ITEM_SHIELD;
+		case 14: return DM_SPR_ITEM_DOUBLE;
+		default: return DM_SPR_ITEM_BOMB;
+	}
+}
+
+// Called by CVorticonMapLoader.cpp when a level was just read
+void PowerItems_Build(CMap &map)
+{
+	gPowerItems.clear();
+	if (!DEATHMATCH || !DM_NewItems() || map.m_worldmap)
+		return;
+
+	const std::vector<CTileProperties> &prop = gBehaviorEngine.getTileProperties();
+	std::vector<GsVec2D<int>> points;   // from left to right
+	for (int x = 0; x < int(map.m_width); x++)
+	{
+		for (int y = 0; y < int(map.m_height); y++)
+		{
+			const Uint16 tile = map.at(x, y);
+			if (tile >= prop.size())
+				continue;
+			const int b = prop[tile].behaviour;
+			if (b >= 11 && b <= 14)
+				return;   // The author of the map already placed power items
+			if (b >= 6 && b <= 10)
+				points.push_back(GsVec2D<int>(x, y));
+		}
+	}
+
+	// At most one of every three, spread over the whole level
+	const int count = std::min(DM_POWER_ITEMS, int(points.size()) / 3);
+	static const int order[5] = {16, 11, 13, 12, 14};   // bombs, triple, shield, rapid, double
+	for (int k = 0; k < count; k++)
+	{
+		const auto &pos = points[(size_t(k) * 2 + 1) * points.size() / (size_t(count) * 2)];
+		gPowerItems[powerKey(pos.x, pos.y)] = order[k % 5];
+	}
+	gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] " + std::to_string(count) + " power items in this level<br>");
+}
+
+// Called by CPlayGameVorticon.cpp before it draws the Keens: the picture of each power item over the old item
+void PowerItems_Draw(CMap &map)
+{
+	if (!DEATHMATCH || gPowerItems.empty())
+		return;
+
+	const std::vector<CTileProperties> &prop = gBehaviorEngine.getTileProperties();
+	const auto scroll = map.getMainScrollCoords();
+	SDL_Surface *screen = gVideoDriver.getBlitSurface();
+	for (const auto &item : gPowerItems)
+	{
+		const int x = int(item.first & 0xFFFF);
+		const int y = int(item.first >> 16);
+		const int sx = x * 16 - int(scroll.x);
+		const int sy = y * 16 - int(scroll.y);
+		if (sx <= -16 || sy <= -16 || sx >= screen->w || sy >= screen->h)
+			continue;
+		const Uint16 tile = map.at(x, y);
+		if (tile >= prop.size() || prop[tile].behaviour < 6 || prop[tile].behaviour > 10)
+			continue;   // Somebody took it: it comes back later
+		gGraphics.getTileMap(1).drawTile(screen, sx, sy, prop[tile].chgtile);
+		GsSprite &picture = gGraphics.getSprite(0, powerSprite(item.second));
+		picture.drawSprite(sx, sy, picture.getWidth(), picture.getHeight(), 255);   // 255 = solid (the pickup effect fades it)
+	}
+}
+// Paso K23-4: ---------- end ----------
 
 #define DOOR_YELLOW        2
 #define DOOR_RED           3
@@ -55,6 +197,9 @@ bool CPlayer::getGoodie(int px, int py)
 			(TileProperty[tile].behaviour > 17 && TileProperty[tile].behaviour < 22) ||
 			(TileProperty[tile].behaviour == 27 || TileProperty[tile].behaviour == 28)   ) // All pickupable items
 		{  // pick up the goodie, i.e. erase it from the map
+			if (gItemRespawnMs > 0)  // Paso 130: OFF = the item never comes back
+				gRespawnItems.push_back({px, py, tile, SDL_GetTicks() + (Uint32)gItemRespawnMs});  // Remember it
+						gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] Saved tile " + std::to_string(tile) + "<br>");
 			mpMap->changeTile(px, py, TileProperty[tile].chgtile);
 		}
 		else if (TileProperty[tile].behaviour == 1) // Lethal (Deadly) Behavoir
@@ -76,6 +221,13 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 {
 	std::vector<CTileProperties> &TileProperty = gBehaviorEngine.getTileProperties();
 	Uint8 behaviour = TileProperty[tile].behaviour;
+	// Paso K23-4: Keen 2 and 3 Deathmatch: this point item is a power item: treat it like the Keen 1 one
+	const int power = (DEATHMATCH && behaviour >= 6 && behaviour <= 10) ? powerAt(mpx, mpy) : 0;
+	if (power != 0)
+	{
+		behaviour = Uint8(power);
+		riseBonus(powerSprite(power), mpx, mpy);
+	}
 	if ( (behaviour > 5 && behaviour < 11) || (behaviour > 17 && behaviour < 22) )
 	{        
         playSound(GameSound::GET_BONUS);
@@ -87,7 +239,23 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 	
 	char shotInc = 5;     
     gs_byte *exeptr = gKeenFiles.exeFile.getRawData();
-	
+	// Step F3-2: Deathmatch: point items give health instead of points (max 200)
+	if (DEATHMATCH && behaviour >= 6 && behaviour <= 10)
+	{
+		int heal = 0;
+		switch (behaviour)
+		{
+			case 7:  heal = DM_HEAL_ITEM7;  break;  // 100 points item (lollipop in Keen 1)
+			case 8:  heal = DM_HEAL_ITEM8;  break;  // 200 points item (soda)
+			case 6:  heal = DM_HEAL_ITEM6;  break;  // 500 points item (pizza)
+			case 9:  heal = DM_HEAL_ITEM9;  break;  // 1000 points item (book)
+			case 10: heal = DM_HEAL_ITEM10; break;  // 5000 points item (teddy bear)
+		}
+		inventory.health += heal;  // Step C2: values from DMConfig.h
+		if (inventory.health > DM_HEALTH_MAX)
+			inventory.health = DM_HEALTH_MAX;
+		return;  // No points in Deathmatch
+	}
 	switch(behaviour)
 	{
 			// keycards
@@ -137,7 +305,13 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 			break;
 		case 15:           // raygun
 			riseBonus(GUNUP_SPRITE, mpx, mpy);
-			if (gBehaviorEngine.mDifficulty <= EASY)
+			if (DEATHMATCH)  // Step F2-2: like NetKeen: +5 shots, never more than 99
+			{
+				inventory.charges += DM_LASER_PICKUP;  // Step C2: values from DMConfig.h
+				if (inventory.charges > DM_LASER_MAX)
+					inventory.charges = DM_LASER_MAX;
+			}
+			else if (gBehaviorEngine.mDifficulty <= EASY)
 			{
 				inventory.charges += 8;
 			}
@@ -150,29 +324,68 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 			}
 			break;
 		case 16:           // the Holy Pogo Stick
+			if (DEATHMATCH)  // Step F4-8: Deathmatch: the pogo item gives 3 bombs (max 9)
+			{
+				inventory.bombs += DM_BOMB_PICKUP;  // Step C2: values from DMConfig.h
+				if (inventory.bombs > DM_BOMB_MAX)
+					inventory.bombs = DM_BOMB_MAX;
+				playSound(GameSound::GET_ITEM);
+				break;
+			}
 			inventory.HasPogo = 1;
             playSound(GameSound::GET_PART);
 			break;
 			
 		case 11:
+			if (DEATHMATCH)  // Step T4: Deathmatch: the joystick gives the triple laser (10 special shots)
+			{
+				inventory.laserType = 1;
+				inventory.laserShots = DM_TRIPLE_SHOTS;  // Step C2
+				if (power == 0)   // Paso K23-4
+				riseBonus(GUNUP_SPRITE, mpx, mpy);
+				break;
+			}
 			inventory.canlooseitem[0] = !(inventory.HasJoystick);
 			inventory.HasJoystick = true;
             playSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 		case 12:
+			if (DEATHMATCH)  // Step R1: Deathmatch: the battery gives the rapid laser (15 special shots)
+			{
+				inventory.laserType = 2;
+				inventory.laserShots = DM_RAPID_SHOTS;  // Step C2
+				if (power == 0)   // Paso K23-4
+				riseBonus(GUNUP_SPRITE, mpx, mpy);
+				break;
+			}
 			inventory.canlooseitem[1] = !(inventory.HasBattery);
 			inventory.HasBattery = true;
             playSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 		case 13:
+			if (DEATHMATCH)  // Step E1: Deathmatch: the vacuum gives the shield for 8 seconds
+			{
+				extern Uint32 gProtectUntil[8];  // lives in CPlayGameLevel.cpp
+				if (m_index < 8)
+					gProtectUntil[m_index] = SDL_GetTicks() + DM_SHIELD_MS;  // Step C2
+				playSound(GameSound::GET_PART);
+				break;
+			}
 			inventory.canlooseitem[2] = !(inventory.HasVacuum);
 			inventory.HasVacuum = true;
             playSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 		case 14:
+			if (DEATHMATCH)  // Step D1: Deathmatch: the whiskey gives double damage for 10 seconds
+			{
+				if (m_index < 8)
+					gDoubleUntil[m_index] = SDL_GetTicks() + DM_DOUBLE_MS;  // Step C2
+				playSound(GameSound::GET_PART);
+				break;
+			}
 			inventory.canlooseitem[3] = !(inventory.HasWiskey);
 			inventory.HasWiskey = true;
             playSound(GameSound::GET_PART);
@@ -182,20 +395,33 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 		case 24:
 			// in-level teleporter
 			// (in level13.ck1 that takes you to the bonus level)
+			if (DEATHMATCH)   // Paso K23-4: nobody leaves the level in Deathmatch
+				break;
 			level_done = LEVEL_TELEPORTER;
 			break;
 			
 		case 22: // Game info block (Youseein your mind or vorticon elder...)
-			showGameHint(mpx, mpy);
+			if (!DEATHMATCH)   // Paso K23-4: no messages in the middle of a fight
+				showGameHint(mpx, mpy);
 			break;
 			
 		case 27:
-			giveAnkh();
+			if (DEATHMATCH)   // Paso K23-4: Deathmatch: the ankh is the 8 seconds shield
+			{
+				extern Uint32 gProtectUntil[8];  // lives in CPlayGameLevel.cpp
+				if (m_index < 8)
+					gProtectUntil[m_index] = SDL_GetTicks() + DM_SHIELD_MS;
+				playSound(GameSound::ANKH);
+			}
+			else
+				giveAnkh();
 			riseBonus(ANKHUP_SPRITE, mpx, mpy );
 			break;
 
 		case 28:
 			inventory.charges++;
+			if (DEATHMATCH && inventory.charges > DM_LASER_MAX)   // Paso K23-4
+				inventory.charges = DM_LASER_MAX;
             playSound(GameSound::GET_ITEM);
 			riseBonus(SHOTUP_SPRITE, mpx, mpy );
 			break;

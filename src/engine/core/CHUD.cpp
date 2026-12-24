@@ -14,7 +14,110 @@
 
 #include <base/video/CVideoDriver.h>
 #include <base/interface/StringUtils.h>
+#include <base/CInput.h>  // Paso 56: to know if TAB is held
+#include <string>
+extern bool DEATHMATCH;  // Paso 139: lives in CPlayGameLevel.cpp
+extern int gDMLives;     // Paso 139: lives in CPlayGameLevel.cpp
+std::string NetTest_GetPlayerName(int slot);  // Paso 61: lives in NetTest.cpp
+int NetTest_GetPlayerPing(int slot);  // Paso 133: lives in NetTest.cpp
+int NetTest_GetChatCount();  // Paso 204: lives in NetTest.cpp
+bool NetTest_GetChatLine(int i, std::string& text, Uint32& ageMs);  // Paso 204: lives in NetTest.cpp
+bool Chat_IsTyping();  // Paso 205: lives in CInput.cpp
+bool Input_IsScoreboardHeld();  // Paso TAB5: lives in CInput.cpp
+bool Chat_IsTeamMode();  // Paso 218: lives in CInput.cpp
+const std::string& Chat_GetTypingText();  // Paso 206: lives in CInput.cpp
+void NetTest_Notice(const std::string& text);  // Paso 209: lives in NetTest.cpp
+extern bool gTeams;                   // Paso 311: lives in CPlayGameLevel.cpp
+int NetTest_GetPlayerTeam(int slot);  // Paso 311: lives in NetTest.cpp
+bool NetTest_IsSpectator();  // Paso 179b: lives in NetTest.cpp
+int NetTest_GetSpectatorCount();  // Paso 180d: lives in NetTest.cpp
+bool NetTest_GetSpectator(int i, std::string& name, int& ping);  // Paso 180d: lives in NetTest.cpp
+bool NetTest_IsSlotActive(int slot);  // Paso 121: lives in NetTest.cpp
+bool NetTest_IsMatchOver();             // Paso K4-40b: lives in NetTest.cpp
+int NetTest_GetMatchScore(int slot);    // Paso K4-40b: lives in NetTest.cpp
+bool NetTest_GetObituary(int i, std::string& text);   // Paso K4-56a: lives in NetTest.cpp
+int NetTest_GetClock();   // Paso K4-58b: lives in NetTest.cpp
+#include "engine/keen/galaxy/res/NetKeenGfx.h"   // Paso K4-60b: bomb pictures
+extern int gNetKeenSpriteBase;                   // Paso K4-60b: lives in CEGAGraphicsGalaxy.cpp
+// Paso K4-65a: what our Keen is carrying, for the icons next to the HUD box
+extern int gK4LaserType[8];              // lives in CPlayerBase.cpp (1 = triple, 2 = rapid)
+extern int gK4LaserShots[8];
+extern Uint32 gDoubleUntil[8];           // lives in CPlayerItems.cpp (Keen 1)
+bool NetDM_IsShielded(int idx);          // lives in CMapPlayGalaxy.cpp
+int NetTest_GetPlayerFlags(int i);       // lives in NetTest.cpp (4 = shield on)
+int NetTest_GetServerLevel();            // lives in NetTest.cpp (-1 = we are not a client)
 
+// Paso K4-56a: who killed whom, on the right side of the screen
+static void HUD_DrawObituaries(GsWeakSurface &blit, GsFontLegacy &font, int y)
+{
+    SDL_Surface *screen = gVideoDriver.getBlitSurface();
+    const int rowH = font.getPixelTextHeight() + 2;
+    for (int i = 0; i < 3; i++)
+    {
+        std::string text;
+        if (!NetTest_GetObituary(i, text))
+            continue;
+        const int w = (int)font.calcPixelTextWidth(text);
+        const int x = screen->w - w - 4;
+        SDL_Rect strip;   // black strip behind the letters
+        strip.x = x - 2;
+        strip.y = y - 1;
+        strip.w = (Uint16)(w + 4);
+        strip.h = (Uint16)rowH;
+        SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+        font.drawFont(blit, text, x, y, false);
+        y += rowH;
+    }
+}
+
+// Paso 311: which color a player's Keen uses (same rule as paso 310)
+static int HUD_WantedVar(int id)
+{
+    if (DEATHMATCH && gTeams && id >= 0 && id < 8)
+        return 8 + NetTest_GetPlayerTeam(id);  // 8 = RED, 9 = BLUE
+    return id;
+}
+
+static int gHudShownVar[8] = {-1,-1,-1,-1,-1,-1,-1,-1};  // Paso 311b: color drawn in each HUD now
+
+
+static unsigned long gHudScores[8] = {0}; // Score of each player, shared by all HUD boxes
+static unsigned long gPrevScores[8] = {0}; // Scores of the previous frame
+static int gWinner = -1;                   // Who won the last round (-1 = nobody)
+static Uint32 gWinUntil = 0;               // Until when the WINS message is shown
+static int gPrevTimeLeft = -1;             // Clock of the previous frame
+extern int gTimeLeftSec;  // Seconds left in the round (lives in CPlayGameLevel.cpp)
+int gNetTimeLeftSec = -1;  // Clock received from the server (clients only)
+int gHudHealth[8] = {100, 100, 100, 100, 100, 100, 100, 100};  // Step F1-5: health of each player, filled by CPlayGameLevel.cpp
+int gHudBombs[8] = {0};  // Step F4-2: bombs of each player, filled by CPlayGameLevel.cpp
+// Paso K4-65b: Keen 1: active effects of each player, for the icons; filled by CPlayGameLevel.cpp
+int gHudLaser[8] = {0};       // 0 = normal, 1 = triple, 2 = rapid
+bool gHudDouble[8] = {false};
+bool gHudShield[8] = {false};
+
+// Paso K4-65b: draws one of the item pictures (the same ones Keen 4 uses) straight on the screen
+static void HUD_DrawItemIcon(const int picture, const int x, const int y)
+{
+    static const Uint8 ega[16][3] = {
+        {0,0,0},    {0,0,170},   {0,170,0},   {0,170,170},  {170,0,0},   {170,0,170},  {170,85,0},  {170,170,170},
+        {85,85,85}, {85,85,255}, {85,255,85}, {85,255,255}, {255,85,85}, {255,85,255}, {255,255,85}, {255,255,255} };
+    SDL_Surface *scr = gVideoDriver.getBlitSurface();
+    const NetKeenPic &pic = gNetKeenPics[picture];
+    for (int py = 0; py < pic.h; py++)
+    {
+        for (int px = 0; px < pic.w; px++)
+        {
+            const char c = pic.pix[py*pic.w + px];
+            if (c == '.')
+                continue;   // see-through
+            const Uint8 *rgb = ega[(c <= '9') ? c - '0' : c - 'A' + 10];
+            SDL_Rect dot;
+            dot.x = x + px;  dot.y = y + py;
+            dot.w = 1;       dot.h = 1;
+            SDL_FillRect(scr, &dot, SDL_MapRGB(scr->format, rgb[0], rgb[1], rgb[2]));
+        }
+    }
+}
 const int EFFECT_TIME = 10;
 const int EFFECT_SPEED = 10;
 
@@ -54,10 +157,14 @@ void CHUD::setup(const int playerIdx,
     if( Episode >= 1 && Episode <= 3 )
     {
         mRenderRect.dim.x = 84;	mRenderRect.dim.y = 30;
-        mRenderRect.pos.x += (mRenderRect.dim.x-4)*playerIdx;
+        // mRenderRect.pos.x += (mRenderRect.dim.x-4)*playerIdx;
+        // Paso 55: all boxes in the same corner
 
         createHUDBlit();
         CreateVorticonBackground();
+        const int shownVar = HUD_WantedVar(mId);  // Paso 311b
+        if (mId >= 0 && mId < 8)
+        gHudShownVar[mId] = shownVar;
     }
     else // Galaxy HUD
     {
@@ -69,7 +176,8 @@ void CHUD::setup(const int playerIdx,
 		
         mRenderRect.dim.y = mHUDBox.getHeight();
         mRenderRect.dim.x = mHUDBox.getWidth()-7;
-        mRenderRect.pos.x += (mRenderRect.dim.x-2)*playerIdx;
+        // mRenderRect.pos.x += (mRenderRect.dim.x-2)*playerIdx;
+        // NetGenius: all Galaxy boxes in the same corner (like Paso 55)
 
         createHUDBlit();
     }
@@ -81,6 +189,10 @@ void CHUD::setup(const int playerIdx,
  */
 void CHUD::CreateVorticonBackground()
 {
+    const int shownVar = HUD_WantedVar(mId);  // Paso 311b: color to draw
+    if (mId >= 0 && mId < 8)
+        gHudShownVar[mId] = shownVar;
+
     // Create a surface for the Background
     mBackground.createRGBSurface(mRenderRect.SDLRect());
 
@@ -98,7 +210,7 @@ void CHUD::CreateVorticonBackground()
     headdstrect.y = 11;
 
 
-    mKeenHeadSprite.copy(gGraphics.getSprite(mId,pMapDOWNFRAME));
+    mKeenHeadSprite.copy(gGraphics.getSprite(shownVar,pMapDOWNFRAME));
 
     if(mKeenHeadSprite.empty())
         return;
@@ -115,7 +227,7 @@ void CHUD::CreateVorticonBackground()
 	else if(Episode == 3) sprite = OBJ_RAY_DEFSPRITE_EP3;
 
 	// Draw the shot
-    mKeenGunSprite = gGraphics.getSprite(mId,sprite);
+    mKeenGunSprite = gGraphics.getSprite(shownVar,sprite);
     headdstrect.w = headsrGsRect.w = mKeenGunSprite.getWidth();
     headdstrect.h = headsrGsRect.h = mKeenGunSprite.getHeight();
     headdstrect.x = 45-(headsrGsRect.w/2);
@@ -126,7 +238,8 @@ void CHUD::CreateVorticonBackground()
 
 	// Draw the rounded borders
     DrawCircle(0, 0, 76);
-    DrawCircle(17-4, 15-2, 22);
+    if (!(DEATHMATCH && gDMLives == 0))  // Paso 312: no lives box when lives are infinite
+        DrawCircle(17-4, 15-2, 22);
     DrawCircle(58-4, 15-2, 22);
 }
 
@@ -221,14 +334,8 @@ void CHUD::renderGalaxy()
 
     gGraphics.drawDigits(getRightAlignedString(itoa(lives),2), 20, 20, hudBlitsfc );
 
-    if(gBehaviorEngine.numPlayers() > 1 && mId == CCamera::getLead())
-    {
-        SDL_Rect rect;
-        rect.x = 7; rect.y = 29;
-        rect.h = 1; rect.w = 10;
-
-        SDL_FillRect(hudBlitsfc, &rect, 0xffff0000);
-    }
+    // NetGenius K4-21a: no red line under the helmet (each window only shows its own HUD), like Paso 140
+    
   }
 
   auto finalRenderRect = mRenderRect;     // Finally pull it a bit down if there are extra borders.
@@ -236,7 +343,229 @@ void CHUD::renderGalaxy()
 
   auto weak = GsWeakSurface(gVideoDriver.getBlitSurface());
 
-  mHUDBlit.blitTo(weak, finalRenderRect);
+  // NetGenius: only draw the HUD box of our own Keen (the one the camera follows)
+  if(mId == CCamera::getLead())
+  {
+    mHUDBlit.blitTo(weak, finalRenderRect);
+  }
+  
+  // Paso K4-25a: chat messages and the typing line (like Keen 1's Paso 204-205)
+  if(mId == CCamera::getLead())
+  {
+    auto &Font = gGraphics.getFontLegacy(0);  // Galaxy dialog font
+    const Uint32 oldColor = Font.getFGColor();
+    Font.setupColor(weak.mapRGB(255, 255, 255));  // White letters
+    SDL_Surface *screen = gVideoDriver.getBlitSurface();
+    const int rowH = Font.getPixelTextHeight() + 1;
+
+    // Lines younger than 8 seconds, at most 4 (newest first)
+    std::string lines[4];
+    int count = 0;
+    for(int i = NetTest_GetChatCount() - 1; i >= 0 && count < 4; i--)
+    {
+        std::string text;
+        Uint32 age = 0;
+        if(NetTest_GetChatLine(i, text, age) && age < 8000)
+            lines[count++] = text;
+    }
+
+    // Oldest on top, under the HUD box; long lines go on in rows of 39 letters
+    int y = finalRenderRect.pos.y + mRenderRect.dim.y + 2;
+    if(DEATHMATCH && !NetTest_IsSpectator())
+        y += 18;   // Paso K4-60b: the chat starts under the health and the bombs
+    for(int k = count - 1; k >= 0; k--)
+    {
+        for(size_t start = 0; start < lines[k].size(); start += 39)
+        {
+            const std::string part = lines[k].substr(start, 39);
+            SDL_Rect strip;  // Black strip behind the letters, so they can be read
+            strip.x = 2;
+            strip.y = y - 1;
+            strip.w = (Uint16)(Font.calcPixelTextWidth(part) + 4);
+            strip.h = (Uint16)rowH;
+            SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+            Font.drawFont(weak, part, 4, y, false);
+            y += rowH;
+        }
+    }
+
+    // Paso K4-59a + K4-60b: Deathmatch: our health and our bombs, just under the HUD box
+    if(DEATHMATCH && mId >= 0 && mId < 8 && !NetTest_IsSpectator())
+    {
+        const std::string hp = "HP " + itoa(std::max(0, gHudHealth[mId]));
+        const std::string bombs = itoa(gHudBombs[mId]);
+        const int hpW = (int)Font.calcPixelTextWidth(hp);
+        const int bombsW = (int)Font.calcPixelTextWidth(bombs);
+        SDL_Rect strip;   // black strip behind the letters
+        strip.x = finalRenderRect.pos.x;
+        strip.y = finalRenderRect.pos.y + mRenderRect.dim.y + 1;
+        strip.w = (Uint16)(3 + hpW + 6 + 16 + 3 + bombsW + 3);
+        strip.h = 17;
+        SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+        const int bombX = strip.x + 3 + hpW + 6;
+        const int textY = strip.y + (17 - Font.getPixelTextHeight()) / 2;
+        Font.drawFont(weak, hp, strip.x + 3, textY, false);
+        gGraphics.getSprite(0, gNetKeenSpriteBase + NK_SPR_ICON1).drawSprite(screen, bombX, strip.y + 1);
+        Font.drawFont(weak, bombs, bombX + 16 + 3, textY, false);
+    }
+    // Paso K4-65a: Deathmatch: icons of the active effects, to the right of the HUD box
+    if(DEATHMATCH && gBehaviorEngine.getEpisode() >= 4 && mId >= 0 && mId < 8 &&
+       !NetTest_IsSpectator() && gHudHealth[mId] > 0)
+    {
+        const bool isClient = NetTest_GetServerLevel() >= 0;
+        const bool shield = isClient ? (NetTest_GetPlayerFlags(mId) & 4) != 0 : NetDM_IsShielded(mId);
+        int iconX = finalRenderRect.pos.x + mRenderRect.dim.x + 3;
+        auto drawIcon = [&](const int picture)
+        {
+            GsSprite &icon = gGraphics.getSprite(0, gNetKeenSpriteBase + picture);
+            icon.drawSprite(iconX, finalRenderRect.pos.y + 1, icon.getWidth(), icon.getHeight(), 255);   // Paso K4-65a2: 255 = solid (the pickup effect leaves it see-through)
+            iconX += 18;
+        };
+        if(gK4LaserShots[mId] > 0 && gK4LaserType[mId] == 1)
+            drawIcon(NK_SPR_TRIPLE);
+        if(gK4LaserShots[mId] > 0 && gK4LaserType[mId] == 2)
+            drawIcon(NK_SPR_RAPID);
+        if(SDL_GetTicks() < gDoubleUntil[mId])
+            drawIcon(NK_SPR_DOUBLE);
+        if(shield)
+            drawIcon(NK_SPR_SHIELD);
+    }
+
+        // Paso K4-58b: round clock, at the top in the middle, like 4:59
+    const int clockSec = DEATHMATCH ? NetTest_GetClock() : -1;
+    if(clockSec >= 0)
+    {
+        const int secs = clockSec % 60;
+        const std::string clock = itoa(clockSec / 60) + ":" + (secs < 10 ? "0" : "") + itoa(secs);
+        const int cw = (int)Font.calcPixelTextWidth(clock);
+        const int cx = (screen->w - cw) / 2;
+        const int cy = gVideoDriver.getVidConfig().mHorizBorders + 5;
+        SDL_Rect strip;   // black strip behind the numbers
+        strip.x = cx - 3;
+        strip.y = cy - 1;
+        strip.w = (Uint16)(cw + 6);
+        strip.h = (Uint16)rowH;
+        SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+        Font.drawFont(weak, clock, cx, cy, false);
+    }
+
+    // Paso K4-56a: obituaries: under the "Respawning..." box, so it does not cover them
+    HUD_DrawObituaries(weak, Font, gVideoDriver.getVidConfig().mHorizBorders + Font.getPixelTextHeight() * 3 + 20);
+
+    // While typing, show the chat line at the bottom of the screen
+    if(Chat_IsTyping())
+    {
+        const int ty = screen->h - rowH - 4;
+        SDL_Rect strip;
+        strip.x = 2;
+        strip.y = ty - 1;
+        strip.w = 316;
+        strip.h = (Uint16)rowH;
+        SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+        std::string shown = Chat_GetTypingText();
+        const std::string label = Chat_IsTeamMode() ? (NetTest_IsSpectator() ? "SPECS: " : "TEAM: ") : "SAY: ";
+        const size_t room = 38 - label.size();
+        if (shown.size() > room)
+            shown = shown.substr(shown.size() - room);  // Only the end fits on screen
+        Font.drawFont(weak, label + shown + "_", 4, ty, false);
+    }
+
+    Font.setupColor(oldColor);  // Put the font color back, so the message boxes look normal
+  }
+  
+  // Paso K4-25c: TAB scoreboard (like Keen 1's Pasos 56-61): name, score, lives and ping
+  static unsigned long boardScore[8] = {0};
+  static int boardLives[8] = {0};
+  if(mId >= 0 && mId < 8)
+  {
+      boardScore[mId] = m_score;  // Each HUD writes its own player's numbers
+      boardLives[mId] = mLives;
+  }
+
+  if(mId == CCamera::getLead() && Input_IsScoreboardHeld())
+  {
+    auto &Font = gGraphics.getFontLegacy(0);
+    const Uint32 oldColor = Font.getFGColor();
+    Font.setupColor(weak.mapRGB(255, 255, 255));
+    SDL_Surface *screen = gVideoDriver.getBlitSurface();
+    const int rowH = Font.getPixelTextHeight() + 2;
+    const int top = gVideoDriver.getVidConfig().mHorizBorders + 40;
+    const int n = std::min((int)gBehaviorEngine.numPlayers(), 8);
+
+    // Draws a text so that it ends at rightX (numbers line up on the right)
+    auto drawRight = [&](const std::string &txt, int rightX, int y)
+    {
+        Font.drawFont(weak, txt, rightX - (int)Font.calcPixelTextWidth(txt), y, false);
+    };
+
+    // Only players who are really connected, sorted by score (most first)
+    int order[8];
+    int rows = 0;
+    for(int i = 0; i < n; i++)
+        if(NetTest_IsSlotActive(i))
+            order[rows++] = i;
+    for(int a = 0; a < rows; a++)
+        for(int b = a + 1; b < rows; b++)
+            if(boardScore[order[b]] > boardScore[order[a]])
+            {
+                const int tmp = order[a];
+                order[a] = order[b];
+                order[b] = tmp;
+            }
+
+    // Paso K4-29o: count spectators, so the box has room for them
+    const int specs = NetTest_GetSpectatorCount();
+
+    // Black box in the middle of the screen
+    SDL_Rect box;
+    box.x = 40;  box.y = top;
+    box.w = 240; box.h = (Uint16)(rowH * (rows + 1) + 10 + (specs > 0 ? rowH * (specs + 1) + 4 : 0));
+    SDL_FillRect(screen, &box, SDL_MapRGB(screen->format, 0, 0, 0));
+
+    const int headY = top + 4;
+    Font.drawFont(weak, "PLAYER", 48, headY, false);
+    drawRight("SCORE", 186, headY);
+    drawRight("LIVES", 230, headY);
+    drawRight("PING", 266, headY);
+
+    for(int i = 0; i < rows; i++)
+    {
+        const int p = order[i];
+        const int y = headY + rowH * (i + 1) + 2;
+        Font.drawFont(weak, NetTest_GetPlayerName(p), 48, y, false);
+        drawRight(itoa(boardScore[p]), 186, y);
+        drawRight(itoa(std::max(0, boardLives[p])), 230, y);
+        const int ping = NetTest_GetPlayerPing(p);
+        if(ping > 999)
+            drawRight(">999", 266, y);
+        else if(ping >= 0)
+            drawRight(itoa(ping), 266, y);
+        if(p == CCamera::getLead())
+            Font.drawFont(weak, "<", 270, y, false);  // Our own row
+    }
+
+    // Paso K4-29o: spectators under the players, with their ping
+    if(specs > 0)
+    {
+        const int sy = headY + rowH * (rows + 1) + 6;
+        Font.drawFont(weak, "SPECTATORS", 48, sy, false);
+        for(int s = 0; s < specs; s++)
+        {
+            std::string sname;
+            int sping = 0;
+            if(!NetTest_GetSpectator(s, sname, sping))
+                continue;
+            const int y = sy + rowH * (s + 1);
+            Font.drawFont(weak, sname, 48, y, false);
+            if(sping > 999)
+                drawRight(">999", 266, y);
+            else if(sping >= 0)
+                drawRight(itoa(sping), 266, y);
+        }
+    }
+
+    Font.setupColor(oldColor);
+  }
 }
 /**
  * \brief This part of the code will render the entire HUD. Vorticon version
@@ -249,47 +578,287 @@ void CHUD::renderVorticon()
     lives = (mLives<99) ? mLives : 99;
     charges = (mOldCharges<99) ? mOldCharges : 99;
 
+    // Paso 311: team color changed -> draw the head and the ray again
+    if (mId >= 0 && mId < 8 && HUD_WantedVar(mId) != gHudShownVar[mId])
+        CreateVorticonBackground();
+
 	// Draw the background
     mBackground.blitTo(mHUDBlit);
 
 
     auto &Font = gGraphics.getFontLegacy(1);
 
-    // Print the lives
-    Font.drawFont(mHUDBlit, getRightAlignedString(itoa(lives),2), 15, 15, false);
+    // Print the lives (Paso 139: not in Deathmatch with infinite lives)
+    if (!(DEATHMATCH && gDMLives == 0))
+        Font.drawFont(mHUDBlit, getRightAlignedString(itoa(lives),2), 15, 15, false);
 
     // Print the charges
     CPhysicsSettings &Physics = gBehaviorEngine.getPhysicsSettings();
     if(!Physics.player.infiniteAmmo)
         Font.drawFont(mHUDBlit, getRightAlignedString(itoa(charges),2), 56, 15, false);
 
-    // Print the score
-    Font.drawFont(mHUDBlit, getRightAlignedString(itoa(score),8),8, 2, false );
-
-    if(gBehaviorEngine.numPlayers() > 1)
+    // Print the score (Step F1-5: in Deathmatch, show the health here instead, like "HP   100")
+    if (DEATHMATCH && mId >= 0 && mId < 8)
     {
-        SDL_Rect rect;
-        rect.x = 2; rect.y = 29;
-        rect.h = 2; rect.w = 10;
-
-        if(mId == CCamera::getLead())
-        {
-            mHUDBlit.fillRGBA(rect, 0xFF, 0x0, 0x0, 0xFF);
-        }
-        else
-        {
-            mHUDBlit.fillRGBA(rect, 0x0, 0x0, 0x0, 0x0);
-        }
+        const int hp = std::max(0, gHudHealth[mId]);  // Never show a negative number
+        Font.drawFont(mHUDBlit, "HP" + getRightAlignedString(itoa(hp),6), 8, 2, false );
     }
+    else
+        Font.drawFont(mHUDBlit, getRightAlignedString(itoa(score),8),8, 2, false );
 
+     // Paso 140: no red line under the Keen (each window only shows its own HUD)
 
     auto finalRenderRect = mRenderRect;     // Finally pull it a bit down if there are extra borders.
     finalRenderRect.pos.y += gVideoDriver.getVidConfig().mHorizBorders;
 
-    GsWeakSurface blit(gVideoDriver.getBlitSurface());
+     GsWeakSurface blit(gVideoDriver.getBlitSurface());
 
-    mBackground.blitTo(blit, finalRenderRect);
-    mHUDBlit.blitTo(blit, finalRenderRect);
+    // Paso 55: only draw the HUD box of our own Keen (the one the camera follows)
+        if(mId == CCamera::getLead() && !NetTest_IsSpectator())  // Paso 179b: no box for spectators
+    {
+        mBackground.blitTo(blit, finalRenderRect);
+        mHUDBlit.blitTo(blit, finalRenderRect);
+    // Step F4-2: Deathmatch: bombs counter (Paso K23-3: under the HUD box, not beside it)
+        if (DEATHMATCH && mId >= 0 && mId < 8)
+        {
+            const std::string txt = "BOMBS:" + itoa(gHudBombs[mId]);
+            SDL_Surface *scr = gVideoDriver.getBlitSurface();
+            SDL_Rect strip;  // Black strip behind the letters, so they can be read
+            strip.x = finalRenderRect.pos.x + 2;
+            strip.y = finalRenderRect.pos.y + mRenderRect.dim.y + 2;
+            strip.w = (Uint16)(txt.size() * 8 + 4);
+            strip.h = 10;
+            SDL_FillRect(scr, &strip, SDL_MapRGB(scr->format, 0, 0, 0));
+            Font.drawFont(blit, txt, strip.x + 2, strip.y + 1, false);
+            
+            // Paso K4-65b: icons of the active effects, to the right of the HUD box
+            int iconX = finalRenderRect.pos.x + mRenderRect.dim.x + 3;
+            auto showIcon = [&](const int picture)
+            {
+                HUD_DrawItemIcon(picture, iconX, finalRenderRect.pos.y + 1);
+                iconX += 18;
+            };
+            if (gHudLaser[mId] == 1) showIcon(NK_SPR_TRIPLE);
+            if (gHudLaser[mId] == 2) showIcon(NK_SPR_RAPID);
+            if (gHudDouble[mId])     showIcon(NK_SPR_DOUBLE);
+            if (gHudShield[mId])     showIcon(NK_SPR_SHIELD);
+        }
+    }
+    
+    // Paso 204: chat messages under the HUD box (drawn once, by our own HUD)
+    if(mId == CCamera::getLead())
+    {
+        // Pick the lines younger than 8 seconds, at most 4 (newest first)
+        std::string lines[4];
+        int count = 0;
+        for(int i = NetTest_GetChatCount() - 1; i >= 0 && count < 4; i--)
+        {
+            std::string text;
+            Uint32 age = 0;
+            if(NetTest_GetChatLine(i, text, age) && age < 8000)
+                lines[count++] = text;
+        }
+
+        // Draw them with the oldest on top; long lines go on in rows of 39 letters
+        SDL_Surface *screen = gVideoDriver.getBlitSurface();
+        // Paso K23-3: in Deathmatch the bombs counter is under the box: the messages start below it
+        int y = finalRenderRect.pos.y + (DEATHMATCH ? mRenderRect.dim.y + 15 : 34);
+        for(int k = count - 1; k >= 0; k--)
+        {
+            for(size_t start = 0; start < lines[k].size(); start += 39)
+            {
+                const std::string part = lines[k].substr(start, 39);
+                SDL_Rect strip;  // Black strip behind the letters, so they can be read
+                strip.x = 2;
+                strip.y = y - 1;
+                strip.w = (Uint16)(part.size() * 8 + 4);
+                strip.h = 10;
+                SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+                Font.drawFont(blit, part, 4, y, false);
+                y += 10;
+            }
+        }
+        
+        // Paso K4-56b: obituaries, on the right, under the clock
+        HUD_DrawObituaries(blit, Font, finalRenderRect.pos.y + 34);
+
+        // Paso 205: while typing, show the chat line at the bottom of the screen
+        if(Chat_IsTyping())
+        {
+            const int ty = screen->h - 14;
+            SDL_Rect strip;
+            strip.x = 2;
+            strip.y = ty - 1;
+            strip.w = 316;
+            strip.h = 10;
+            SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+            std::string shown = Chat_GetTypingText();
+            const std::string label = Chat_IsTeamMode() ? (NetTest_IsSpectator() ? "SPECS: " : "TEAM: ") : "SAY: ";  // Paso 218 + 196
+            const size_t room = 38 - label.size();  // TEAM: is one letter longer
+            if (shown.size() > room)
+                shown = shown.substr(shown.size() - room);  // Only the end fits on screen
+            Font.drawFont(blit, label + shown + "_", 4, ty, false);
+        }
+    }
+  
+    // Deathmatch scoreboard: only the first HUD draws it, so it is not repeated
+    // Each HUD box writes its player's score on the shared board
+    if(mId >= 0 && mId < 8)
+        gHudScores[mId] = m_score;
+
+    if(mId == 0 && gBehaviorEngine.numPlayers() >= 1)  // Paso TAB1: also with 1 player
+    {
+        std::string board;
+        for(int i = 0; i < (int)gBehaviorEngine.numPlayers() && i < 8; i++)
+        {
+            board += "P" + itoa(i+1) + ":" + itoa(gHudScores[i]) + " ";
+        }
+        // Font.drawFont(blit, board, 8, finalRenderRect.pos.y + 32, false);  
+        // Paso 59: replaced by TAB scoreboard
+        
+        // Round clock in the top right corner, like 4:59
+        // Client: use the server's clock if it arrived. Server: use its own.
+        const int timeLeft = (gNetTimeLeftSec >= 0) ? gNetTimeLeftSec : gTimeLeftSec;
+        if(timeLeft >= 0)
+        {
+            const int mins = timeLeft / 60;
+            const int secs = timeLeft % 60;
+            std::string clock = itoa(mins) + ":" + (secs < 10 ? "0" : "") + itoa(secs);
+            Font.drawFont(blit, clock, 272, finalRenderRect.pos.y + 4, false);
+        }
+        
+        // Round end: all scores drop to 0, or the clock starts again
+        const int n = std::min((int)gBehaviorEngine.numPlayers(), 8);
+        bool allZero = true;
+        int best = -1;
+        unsigned long bestScore = 0;
+        bool tie = false;
+        for(int i = 0; i < n; i++)
+        {
+            if(gHudScores[i] != 0) allZero = false;
+            if(gPrevScores[i] > bestScore) { bestScore = gPrevScores[i]; best = i; tie = false; }
+            else if(best >= 0 && gPrevScores[i] == bestScore) tie = true;
+        }
+        const bool clockRestarted = gPrevTimeLeft >= 0 && gPrevTimeLeft <= 1 && timeLeft > gPrevTimeLeft;
+        if(((allZero && best >= 0) || clockRestarted) && SDL_GetTicks() >= gWinUntil)
+        {
+            gWinner = (best >= 0 && !tie) ? best : 8;  // 8 means draw
+            gWinUntil = SDL_GetTicks() + 4000;  // 4 seconds
+        }
+        for(int i = 0; i < n; i++)
+            gPrevScores[i] = gHudScores[i];
+        if(gPrevTimeLeft > 60 && timeLeft >= 0 && timeLeft <= 60)
+            NetTest_Notice("1 MINUTE LEFT");  // Paso 209: the clock just reached 1:00
+        gPrevTimeLeft = timeLeft;
+        // Paso 128: no more "WINS!" guessed by the HUD; the server's chat notice says who won
+        
+        // Paso 56: scoreboard of all players while TAB is held
+        const bool finalBoard = NetTest_IsMatchOver();   // Paso K4-40b: end of the match: everybody sees the board
+        // Paso K4-40b: the score shown: the final one while the board is final, the live one otherwise
+        auto boardScore = [&](int p) -> unsigned long
+        {
+            return finalBoard ? (unsigned long)NetTest_GetMatchScore(p) : gHudScores[p];
+        };
+        if(Input_IsScoreboardHeld() || finalBoard)  // Paso TAB5: key chosen in Online keys
+        {
+            SDL_Surface *screen = gVideoDriver.getBlitSurface();
+            // Paso K4-40b2: the final board goes lower, so the chat lines above it (who won) can be read
+            const int top = gVideoDriver.getVidConfig().mHorizBorders + (finalBoard ? 90 : 40);
+            if (finalBoard)   // Paso K4-40b: title over the board
+            {
+                SDL_Rect title;
+                title.x = 40;  title.y = top - 14;
+                title.w = 240; title.h = 14;
+                SDL_FillRect(screen, &title, SDL_MapRGB(screen->format, 0, 0, 0));
+                const std::string titleText = "FINAL SCORES";
+                Font.drawFont(blit, titleText, (screen->w - (int)titleText.size() * 8) / 2, top - 11, false);
+            }
+
+            // Black box in the middle of the screen
+            SDL_Rect box;
+            box.x = 40;  box.y = top;
+            int rowsNeeded = 0;  // Paso 121: rows = only players who are really connected
+            for(int i = 0; i < n; i++)
+                if(NetTest_IsSlotActive(i))
+                    rowsNeeded++;
+            const int specs = NetTest_GetSpectatorCount();  // Paso 180d
+            box.w = 240; box.h = 24 + 10*rowsNeeded + (specs > 0 ? 14 + 10*specs : 0);  // Paso 133 + 180d: room for spectators
+            SDL_FillRect(screen, &box, SDL_MapRGB(screen->format, 0, 0, 0));
+
+            Font.drawFont(blit, "PLAYER      FRAGS PING", 66, top + 6, false);
+
+            // Paso 57: list of player numbers, sorted by frags (most first)
+            int order[8];
+            int k = 0;  // Paso 121: only players who are really connected
+            for(int i = 0; i < n; i++)
+                if(NetTest_IsSlotActive(i) && k < 8)
+                    order[k++] = i;
+            rowsNeeded = k;
+
+            for(int a = 0; a < rowsNeeded; a++)
+                for(int b = a + 1; b < rowsNeeded; b++)
+                    if(boardScore(order[b]) > boardScore(order[a]))   // Paso K4-40b
+                    {
+                        const int tmp = order[a];
+                        order[a] = order[b];
+                        order[b] = tmp;
+                    }
+
+            for(int i = 0; i < rowsNeeded; i++)  // Paso 121
+            {
+                const int p = order[i];  // Player shown in this row
+                // Paso 61: name filled with spaces up to 12 letters, so the frags stay in line
+                std::string name = NetTest_GetPlayerName(p);
+                while(name.size() < 12)
+                    name += " ";
+                std::string row = name + " " +
+                getRightAlignedString(itoa(boardScore(p)), 3);
+
+                // Paso 133: ping column (0-999, or ">999" if bigger)
+                const int ping = NetTest_GetPlayerPing(p);
+                if(ping > 999)
+                    row += "  >999";
+                else if(ping >= 0)
+                    row += "  " + getRightAlignedString(itoa(ping), 4);
+                Font.drawFont(blit, row, 66, top + 20 + 10*i, false);
+                
+                // Paso 59: arrow on our own row (the Keen the camera follows)
+                if(p == CCamera::getLead())
+                    Font.drawFont(blit, "<", 246, top + 20 + 10*i, false);
+
+                // Paso 58: head of this player's Keen, in its own colour
+                GsSprite &head = gGraphics.getSprite(HUD_WantedVar(p), pMapDOWNFRAME);  // Paso 311
+                if(!head.empty())
+                {
+                    SDL_Rect src, dst;
+                    src.x = 0;  src.y = 0;  src.w = 16;  src.h = 10;  // Only the top part (the head)
+                    dst.x = 46; dst.y = top + 19 + 10*i;
+                    dst.w = 16; dst.h = 10;
+                    head.Surface().blitTo(blit, src, dst);
+                }
+            }
+            
+            // Paso 180d: spectators under the players, with their ping
+            if (specs > 0)
+            {
+                const int sy = top + 20 + 10*rowsNeeded + 4;  // Paso 121
+                Font.drawFont(blit, "SPECTATORS", 66, sy, false);
+                for (int s = 0; s < specs; s++)
+                {
+                    std::string sname;
+                    int sping = 0;
+                    if (!NetTest_GetSpectator(s, sname, sping))
+                        continue;
+                    while (sname.size() < 12)
+                        sname += " ";
+                    std::string row = sname + "    ";  // Empty frags column
+                    row += (sping > 999) ? std::string("  >999")
+                                         : "  " + getRightAlignedString(itoa(sping), 4);
+                    Font.drawFont(blit, row, 66, sy + 10 + 10*s, false);
+                }
+            }
+        }
+    }
 }
 
 
@@ -303,18 +872,12 @@ void CHUD::render()
 	{
 	    timer = 0;
 	    
-	    if(mOldCharges < m_charges)
-	    {
-		mOldCharges++;
-	    }
-	    
-	    else if(mOldCharges > m_charges)
-	    {
-		mOldCharges--;
-	    }        
+	mOldCharges = m_charges;  // Paso 135: show the real ammo right away (no counting up)
 	}
 
-    int delta = (m_score-mOldScore)/EFFECT_SPEED;
+    // Signed difference, so it also works when the score goes down
+    const long diff = (long)m_score - (long)mOldScore;
+    int delta = (int)(diff / EFFECT_SPEED);
 
     if(mOldScore < m_score)
 	{

@@ -9,6 +9,7 @@
 #include <iostream>
 #include <fstream>
 #include <algorithm>
+#include <vector>
 #include <base/interface/FindFile.h>
 #include <base/GsLogging.h>
 #include <base/video/CVideoDriver.h>
@@ -43,6 +44,137 @@
 #include "ai/CScrub.h"
 #include "ai/CIceCannon.h"
 #include "ai/CSpark.h"
+
+// Deathmatch: spawn points placed in the level with object number 100
+const unsigned int DM_SPAWN_OBJECT = 100;
+int gDMSpawnCount = 0;
+int gDMSpawnX[32] = {0};
+int gDMSpawnY[32] = {0};
+bool gMonsters = true;  // Paso 124: Deathmatch with monsters? (the menu changes it)
+extern bool DEATHMATCH;  // Paso 125: lives in CPlayGameLevel.cpp
+std::string NetTest_GetDownloadedLevel(int level);  // Paso 403b: lives in NetTest.cpp
+bool DM_NewItems();                  // Paso K23-4: lives in CPlayerItems.cpp (true = Keen 2 or 3)
+void PowerItems_Build(CMap &map);    // Paso K23-4: lives in CPlayerItems.cpp
+
+// Paso K23-4: Deathmatch in a level without spawn points: look for up to 8 good places, far from each other.
+// Every PC reads the same map, so all of them find the same places.
+static void findSpawnPoints(CMap &map)
+{
+	const int w = int(map.m_width);
+	const int h = int(map.m_height);
+	const std::vector<CTileProperties> &prop = gBehaviorEngine.getTileProperties();
+	auto propAt = [&](const int x, const int y) -> const CTileProperties&
+	{
+		const Uint16 tile = map.at(x, y);
+		return prop[tile < prop.size() ? tile : 0];
+	};
+	// A place where a Keen can be: not a wall, not a closed door, not deadly
+	auto isFree = [&](const int x, const int y)
+	{
+		if (x < 2 || y < 2 || x >= w - 2 || y >= h - 2)
+			return false;
+		const CTileProperties &p = propAt(x, y);
+		return !p.bleft && !p.bright && !p.bdown && p.behaviour != 1 && !(p.behaviour >= 2 && p.behaviour <= 5);
+	};
+
+	// Start where the level puts Keen (object 255)
+	GsVec2D<int> start(-1, -1);
+	for (int y = 0; y < h && start.x < 0; y++)
+		for (int x = 0; x < w && start.x < 0; x++)
+			if (map.getInfoData(GsVec2D<Uint32>(x, y)) == 255)
+				start = GsVec2D<int>(x, y);
+	if (start.x < 0)
+		return;
+
+	// Which places are connected with the start, without going through walls or closed doors
+	std::vector<char> seen(size_t(w) * h, 0);
+	std::vector<GsVec2D<int>> todo;
+	auto visit = [&](const int x, const int y)
+	{
+		if (!isFree(x, y) || seen[size_t(y) * w + x])
+			return;
+		seen[size_t(y) * w + x] = 1;
+		todo.push_back(GsVec2D<int>(x, y));
+	};
+	visit(start.x, start.y);
+	visit(start.x, start.y + 1);
+	while (!todo.empty())
+	{
+		const GsVec2D<int> pos = todo.back();
+		todo.pop_back();
+		visit(pos.x - 1, pos.y);
+		visit(pos.x + 1, pos.y);
+		visit(pos.x, pos.y - 1);
+		if (!(pos.y + 1 < h && propAt(pos.x, pos.y + 1).bup))   // Not down through a thin floor
+			visit(pos.x, pos.y + 1);
+	}
+
+	// Good places: firm floor, room for a Keen, nothing standing there and an item close by (so people go there)
+	auto isSeen = [&](const int x, const int y) { return x >= 0 && y >= 0 && x < w && y < h && seen[size_t(y) * w + x]; };
+	std::vector<GsVec2D<int>> good;    // with an item close by
+	std::vector<GsVec2D<int>> plain;   // without items: only if there are not enough of the others
+	for (int y = 2; y < h - 4; y++)
+	{
+		for (int x = 3; x < w - 3; x++)
+		{
+			bool ok = true;
+			for (int k = -1; k <= 1 && ok; k++)
+			{
+				const CTileProperties &ground = propAt(x + k, y + 2);
+				ok = isSeen(x + k, y) && isSeen(x + k, y + 1) && ground.bup == 1 && ground.behaviour != 1 &&
+				     map.getInfoData(GsVec2D<Uint32>(x + k, y)) == 0 &&
+				     map.getInfoData(GsVec2D<Uint32>(x + k, y + 1)) == 0;
+			}
+			if (!ok)
+				continue;
+			bool itemNear = false;
+			for (int iy = y - 3; iy <= y + 1 && !itemNear; iy++)
+				for (int ix = x - 5; ix <= x + 5 && !itemNear; ix++)
+				{
+					const int b = isSeen(ix, iy) ? int(propAt(ix, iy).behaviour) : 0;
+					itemNear = (b >= 6 && b <= 16) || (b >= 18 && b <= 21) || b == 27 || b == 28;
+				}
+			(itemNear ? good : plain).push_back(GsVec2D<int>(x, y));
+		}
+	}
+
+	// The first point is the normal start; each new one is the place farthest from all the others
+	std::vector<GsVec2D<int>> chosen(1, start);
+	bool usePlain = false;
+	while (chosen.size() < (usePlain ? 4 : 8))
+	{
+		const std::vector<GsVec2D<int>> &list = usePlain ? plain : good;
+		int best = -1, bestDist = 6 * 6 - 1;   // Never closer than 6 blocks
+		for (size_t k = 0; k < list.size(); k++)
+		{
+			int nearest = 1 << 30;
+			for (const auto &c : chosen)
+			{
+				const int dx = list[k].x - c.x, dy = list[k].y - c.y;
+				nearest = std::min(nearest, dx * dx + dy * dy);
+			}
+			if (nearest > bestDist)
+			{
+				bestDist = nearest;
+				best = int(k);
+			}
+		}
+		if (best >= 0)
+			chosen.push_back(list[size_t(best)]);
+		else if (!usePlain)
+			usePlain = true;
+		else
+			break;
+	}
+
+	for (const auto &c : chosen)
+	{
+		gDMSpawnX[gDMSpawnCount] = c.x << CSF;
+		gDMSpawnY[gDMSpawnCount] = c.y << CSF;
+		gDMSpawnCount++;
+		gLogging.ftextOut(FONTCOLORS::GREEN, "[SPAWN] Automatic point %d at (%d,%d)<br>", gDMSpawnCount, c.x, c.y);
+	}
+}
 
 
 CVorticonMapLoaderBase::CVorticonMapLoaderBase( std::shared_ptr<CMap> &map ) :
@@ -150,7 +282,16 @@ bool CVorticonMapLoaderBase::loadBase(  Uint8 episode,
 
 	// decompress map RLEW data
 	std::ifstream MapFile;
-	bool fileopen = OpenGameFileR(MapFile, getResourceFilename(levelname,path,true,false), std::ios::binary);
+	// Paso 403b: online, use the server's version of this level if we downloaded it
+	bool fileopen = false;
+	const std::string downloaded = NetTest_GetDownloadedLevel(level);
+	if (!downloaded.empty())
+	{
+		MapFile.open(downloaded, std::ios::binary);
+		fileopen = MapFile.is_open();
+	}
+	if (!fileopen)  // Not downloaded (or could not open it): our own file, as always
+		fileopen = OpenGameFileR(MapFile, getResourceFilename(levelname,path,true,false), std::ios::binary);
 
 	if (!fileopen)
 	{
@@ -201,6 +342,7 @@ void CVorticonMapLoaderWithPlayer::loadSprites( Uint8 episode,
 	    mpSpriteObjectContainer.clear();
 	
 	mpSpriteObjectContainer.reserve(2000);
+	gDMSpawnCount = 0;  // New level: forget old spawn points
 	
 	for( size_t curmapx = 0; curmapx<mpMap->m_width ; curmapx++ )
 	{
@@ -216,6 +358,11 @@ void CVorticonMapLoaderWithPlayer::loadSprites( Uint8 episode,
         }
 
 	}	
+
+	// Paso K23-4: Keen 2 and 3 have no Deathmatch maps: find spawn points and choose the power items
+	if (DEATHMATCH && !mpMap->m_worldmap && DM_NewItems() && gDMSpawnCount == 0)
+		findSpawnPoints(*mpMap);
+	PowerItems_Build(*mpMap);
 }
 
 
@@ -351,6 +498,17 @@ void CVorticonMapLoaderWithPlayer::addSpriteObject(unsigned int t, Uint16 x, Uin
 {
 	if(t)
 	{
+		if (t == DM_SPAWN_OBJECT)  // Deathmatch spawn point: save it, create nothing
+		{
+			if (gDMSpawnCount < 32)
+			{
+				gDMSpawnX[gDMSpawnCount] = x << CSF;
+				gDMSpawnY[gDMSpawnCount] = y << CSF;
+				gDMSpawnCount++;
+				gLogging.ftextOut(FONTCOLORS::GREEN, "[SPAWN] Point %d at (%d,%d)<br>", gDMSpawnCount, x, y);
+			}
+			return;
+		}
 		if (t==255) // The player in the level!
 		{
 			if(x >= mpMap->m_width-2) // Edge bug. Keen would fall in some levels without this.
@@ -526,7 +684,30 @@ void CVorticonMapLoaderWithPlayer::addSpriteObject(unsigned int t, Uint16 x, Uin
 				break;
 			}
 
+			// Paso K23-4: Deathmatch: Mortimer's machine is left out (destroying it would start the ending)
+			if (enemyobject != nullptr && DEATHMATCH && dynamic_cast<CManglingMachine*>(enemyobject))
+			{
+				delete enemyobject;
+				enemyobject = nullptr;
+			}
 
+			// Paso 125: Deathmatch with MONSTERS OFF: no creatures (platforms, ropes and guns stay)
+			if (enemyobject != nullptr && DEATHMATCH && !gMonsters)
+			{
+				const bool isMonster =
+					dynamic_cast<CYorp*>(enemyobject) || dynamic_cast<CGarg*>(enemyobject) ||
+					dynamic_cast<CVorticon*>(enemyobject) || dynamic_cast<CVortikid*>(enemyobject) ||
+					dynamic_cast<CVorticonElite*>(enemyobject) || dynamic_cast<CVortiMom*>(enemyobject) ||
+					dynamic_cast<CButler*>(enemyobject) || dynamic_cast<CScrub*>(enemyobject) ||
+					dynamic_cast<CMeep*>(enemyobject) || dynamic_cast<CTank*>(enemyobject) ||
+					dynamic_cast<CGuardRobot*>(enemyobject) || dynamic_cast<CVortiNinja*>(enemyobject) ||
+					dynamic_cast<CFoob*>(enemyobject) || dynamic_cast<CBallJack*>(enemyobject);
+				if (isMonster)
+				{
+					delete enemyobject;     // Not a monster we want: throw it away
+					enemyobject = nullptr;
+				}
+			}
 			if(enemyobject != NULL)
 			{
 			    std::unique_ptr<CVorticonSpriteObject> obj(enemyobject);

@@ -132,6 +132,7 @@ private:
     std::list< std::shared_ptr<CMessageBoxVort> > mMessageBoxes;
 
     bool m_showKeensLeft;
+    bool mFinaleSeen = false;   // Paso K23-3: online client: we already watched the ending of this game
 
     std::vector< std::unique_ptr<CVorticonSpriteObject> > mSpriteObjectContainer;
     std::vector< std::unique_ptr<CHUD> > mpHUDVec;

@@ -6,6 +6,7 @@
  */
 
 #include "CAudioVorticon.h"
+#include <cstring>
 #include "fileio/ResourceMgmt.h"
 #include "engine/keen/GameSound.h"
 
@@ -23,6 +24,38 @@
  */
 const unsigned int MAX_NUM_SOUNDS = 50;
 
+
+// Paso K23-6: looks for the sounds inside the EXE of Keen 2 and 3. Every version of the game keeps them
+// in another place (v1.0 of Keen 3 is not like v1.31). The list always starts with the sound WLDWALKSND
+// and its data starts right after the list. Returns false if they are not there
+static bool findSoundsInExe(const Uint8 *data, const size_t size, Uint32 &start, Uint32 &end)
+{
+    static const char firstName[] = "WLDWALKSND";      // with the zero at the end
+    const size_t nameLen = sizeof(firstName);
+    const size_t namePos = 0x14;                       // place of the first name in the sound data
+
+    auto wordAt = [&](const size_t pos) {
+        return Uint32(data[pos]) | (Uint32(data[pos+1]) << 8);
+    };
+
+    for (size_t base = 0; base + namePos + nameLen <= size; base++)
+    {
+        if (memcmp(data + base + namePos, firstName, nameLen) != 0)
+            continue;
+
+        const Uint32 length      = wordAt(base + 4);   // size of all the sounds
+        const Uint32 numSounds   = wordAt(base + 6);
+        const Uint32 firstOffset = wordAt(base + 0x10);
+
+        if (numSounds == 0 || firstOffset < 0x10*2 || firstOffset >= length || base + length > size)
+            continue;
+
+        start = Uint32(base);
+        end   = Uint32(base + length);
+        return true;
+    }
+    return false;
+}
 
 /**
 	\brief This will load the Audio into the buffer from vorticon based keen games
@@ -53,11 +86,31 @@ void CAudioVorticon::loadSoundStream(Uint8* exedata)
 		{
 		    sounds_start  = 0x13A70;
 		    sounds_end    = 0x164D4;
+		    if (gKeenFiles.exeFile.getEXEVersion() == 100)   // Paso K23-6: v1.0 keeps them a bit later
+		    {
+		        sounds_start += 0x130;
+		        sounds_end   += 0x130;
+		    }
 		}
 		else
 		{
             gLogging.ftextOut("Warning: I cannot extract sounds from that game. Please provide a \"sounds.ck%d\" for that game.", gKeenFiles.exeFile.getEpisode());
 		}
+
+        // Paso K23-6: if the sounds are found somewhere else, that is the right place
+        if (ep == 2 || ep == 3)
+        {
+            Uint32 foundStart = 0, foundEnd = 0;
+            const size_t exeSize = gKeenFiles.exeFile.getRawDataSize();
+            const bool found = findSoundsInExe(exedata, exeSize, foundStart, foundEnd);
+            gLogging.ftextOut("Paso K23-6: sounds of episode %d: %s at %x-%x (usual place %x-%x)<br>", ep,
+                              found ? "found" : "NOT found", foundStart, foundEnd, sounds_start, sounds_end);
+            if (found)
+            {
+                sounds_start = foundStart;
+                sounds_end   = foundEnd;
+            }
+        }
 
         const Uint32 buffer_size = sounds_end-sounds_start;
         mFileBuffer.resize(buffer_size);
@@ -66,6 +119,7 @@ void CAudioVorticon::loadSoundStream(Uint8* exedata)
 	}
 	else
 	{
+		gLogging.ftextOut("Paso K23-5: sounds taken from the file %s<br>", soundfile.c_str());
 		file.seekg(0, std::ios::end);
         const Uint32 buffer_size = file.tellg();
 		file.seekg(0, std::ios::beg);
@@ -254,10 +308,15 @@ void CAudioVorticon::setupAudioMap()
     mapIt(GameSound::EARTHPOW,33);
     mapIt(GameSound::TANK_FIRE,34);
     mapIt(GameSound::KEEN_BLOK,35);
-    mapIt(GameSound::MEEP,36);
-    mapIt(GameSound::ANKH,37);
-    mapIt(GameSound::MORTIMER,38);
-    mapIt(GameSound::FOOTSLAM,39);
+    // Paso K23-5: these numbers must be the places where loadSoundData() keeps each sound.
+    // The four sounds of Keen 3 were one place off: Meep played the step of the map, the Ankh played Meep, ...
+    mapIt(GameSound::WLD_WALK,int(GameSound::WLD_WALK));
+    mapIt(GameSound::GOINDOOR,int(GameSound::GOINDOOR));
+    mapIt(GameSound::USE_KEY,int(GameSound::USE_KEY));
+    mapIt(GameSound::MEEP,int(GameSound::MEEP));
+    mapIt(GameSound::ANKH,int(GameSound::ANKH));
+    mapIt(GameSound::MORTIMER,int(GameSound::MORTIMER));
+    mapIt(GameSound::FOOTSLAM,int(GameSound::FOOTSLAM));
 }
 
 

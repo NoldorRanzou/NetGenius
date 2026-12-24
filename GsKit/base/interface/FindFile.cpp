@@ -505,7 +505,7 @@ void InitBaseSearchPaths()
     AddToFileList(&basesearchpaths, "${BIN}/../Resources");
     AddToFileList(&basesearchpaths, SYSTEM_DATA_DIR"/commandergenius");
 #elif defined(WIN32)
-    AddToFileList(&basesearchpaths, "${HOME}/Commander Genius");
+    AddToFileList(&basesearchpaths, "${HOME}/NetGenius");
     AddToFileList(&basesearchpaths, ".");
     AddToFileList(&basesearchpaths, "${BIN}");
 #elif defined(__SWITCH__)

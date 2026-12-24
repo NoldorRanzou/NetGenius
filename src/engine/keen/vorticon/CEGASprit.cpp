@@ -23,6 +23,8 @@
 #include "engine/core/CResourceLoader.h"
 #include "graphics/GsGraphics.h"
 #include <SDL.h>
+#include "ai/DMConfig.h"                             // Paso K23-4
+#include "engine/keen/galaxy/res/NetKeenGfx.h"     // Paso K23-4: bomb and item pictures
 #include <stdio.h>
 #include <string.h>
 
@@ -56,6 +58,56 @@ mLoader(loader)
 	m_spriteloc = spriteloc;
 }
 
+
+// Paso K23-4: copies the pictures of the bomb and the power items into free sprite numbers.
+// Keen 2 and 3 use them in Deathmatch, so no extra files are needed in the game folder
+static void loadDeathmatchSprites()
+{
+    static const Uint8 ega[16][3] = {
+        {0,0,0},    {0,0,170},   {0,170,0},   {0,170,170},  {170,0,0},   {170,0,170},  {170,85,0},  {170,170,170},
+        {85,85,85}, {85,85,255}, {85,255,85}, {85,255,255}, {255,85,85}, {255,85,255}, {255,255,85}, {255,255,255} };
+    static const int list[][2] = {
+        {DM_SPR_BOMB,        NK_SPR_BOMB},   {DM_SPR_BLAST,       NK_SPR_BLAST1},
+        {DM_SPR_ITEM_BOMB,   NK_SPR_ICON1},  {DM_SPR_ITEM_TRIPLE, NK_SPR_TRIPLE},
+        {DM_SPR_ITEM_RAPID,  NK_SPR_RAPID},  {DM_SPR_ITEM_SHIELD, NK_SPR_SHIELD},
+        {DM_SPR_ITEM_DOUBLE, NK_SPR_DOUBLE} };
+
+    for (int var = 0; var < 10; var++)
+    {
+        for (const auto &entry : list)
+        {
+            const NetKeenPic &pic = gNetKeenPics[entry[1]];
+            GsSprite &sprite = gGraphics.getSprite(var, entry[0]);
+            sprite.setSize(Uint8(pic.w), Uint8(pic.h));
+            sprite.setOffset(0, 0);
+            sprite.setBoundingBoxCoordinates(0, 0, (pic.w - 1) << STC, (pic.h - 1) << STC);
+            sprite.createSurface(gVideoDriver.mpVideoEngine->getBlitSurface()->flags,
+                                 gGraphics.Palette.m_Palette);
+            sprite.optimizeSurface();
+
+            SDL_Surface *sfc = sprite.Surface().getSDLSurface();
+            const int bytes = sfc->format->BytesPerPixel;
+            if (bytes < 2)
+                continue;
+            if (SDL_MUSTLOCK(sfc)) SDL_LockSurface(sfc);
+            for (int y = 0; y < pic.h; y++)
+            {
+                for (int x = 0; x < pic.w; x++)
+                {
+                    const char c = pic.pix[y*pic.w + x];
+                    Uint32 colour = SDL_MapRGBA(sfc->format, 0, 0, 0, 0);   // see-through
+                    if (c != '.')
+                    {
+                        const Uint8 *rgb = ega[(c <= '9') ? c - '0' : c - 'A' + 10];
+                        colour = SDL_MapRGBA(sfc->format, rgb[0], rgb[1], rgb[2], 255);
+                    }
+                    memcpy(static_cast<Uint8*>(sfc->pixels) + y*sfc->pitch + x*bytes, &colour, size_t(bytes));
+                }
+            }
+            if (SDL_MUSTLOCK(sfc)) SDL_UnlockSurface(sfc);
+        }
+    }
+}
 
 bool CEGASprit::loadHead(char *data)
 {
@@ -151,7 +203,7 @@ bool CEGASprit::loadData(const std::string& filename, bool compresseddata)
 	Planes.setOffsets(plane1, plane2, plane3, plane4, plane5);
 	
 	// load the image data
-    gGraphics.createEmptySprites(4, MAX_SPRITES+1);
+    gGraphics.createEmptySprites(10, MAX_SPRITES+1);  // Paso 72: 8 players
 
     auto &SpriteVecPlayer1 = gGraphics.getSpriteVec(0);
 
@@ -253,7 +305,7 @@ bool CEGASprit::loadData(const std::string& filename, bool compresseddata)
 
     LoadSpecialSprites( SpriteVecPlayer1 );
 
-    for(unsigned int i=1 ; i<4 ; i++)
+    for(unsigned int i=1 ; i<10 ; i++)  // Paso 72
     {
         auto &spriteVecI = gGraphics.getSpriteVec(i);
 
@@ -314,10 +366,84 @@ bool CEGASprit::loadData(const std::string& filename, bool compresseddata)
         sprite.exchangeSpriteColor( 2, 5, 0 );
         sprite.exchangeSpriteColor( 10, 13, 0 );
     }
+    
+    // Paso 73: Player 5 - light blue helmet, grey shirt
+    auto &SpriteVecPlayer5 = gGraphics.getSpriteVec(4);
+    for( auto &sprite : SpriteVecPlayer5)
+    {
+        if(sprite.empty())
+            continue;
 
+        // Yellow against Cyan (helmet)
+        sprite.exchangeSpriteColor( 6, 3, 0 );
+        sprite.exchangeSpriteColor( 14, 11, 0 );
+
+        // Purple against Grey (shirt)
+        sprite.exchangeSpriteColor( 5, 8, 0 );
+        sprite.exchangeSpriteColor( 13, 7, 0 );
+    }
+
+    // Paso 74: Player 6 - grey helmet, light blue shirt
+    for( auto &sprite : gGraphics.getSpriteVec(5) )
+    {
+        if(sprite.empty())
+            continue;
+
+        sprite.exchangeSpriteColor( 6, 8, 0 );    // Yellow against Grey (helmet)
+        sprite.exchangeSpriteColor( 14, 7, 0 );
+        sprite.exchangeSpriteColor( 5, 3, 0 );    // Purple against Cyan (shirt)
+        sprite.exchangeSpriteColor( 13, 11, 0 );
+    }
+
+    // Paso 74: Player 7 - light blue helmet, red shirt
+    for( auto &sprite : gGraphics.getSpriteVec(6) )
+    {
+        if(sprite.empty())
+            continue;
+
+        sprite.exchangeSpriteColor( 6, 3, 0 );    // Yellow against Cyan (helmet)
+        sprite.exchangeSpriteColor( 14, 11, 0 );
+        sprite.exchangeSpriteColor( 5, 4, 0 );    // Purple against Red (shirt)
+        sprite.exchangeSpriteColor( 13, 12, 0 );
+    }
+
+    // Paso 74: Player 8 - grey helmet, green shirt
+    for( auto &sprite : gGraphics.getSpriteVec(7) )
+    {
+        if(sprite.empty())
+            continue;
+
+        sprite.exchangeSpriteColor( 6, 8, 0 );    // Yellow against Grey (helmet)
+        sprite.exchangeSpriteColor( 14, 7, 0 );
+        sprite.exchangeSpriteColor( 5, 2, 0 );    // Purple against Green (shirt)
+        sprite.exchangeSpriteColor( 13, 10, 0 );
+    }
+        // Paso 309: Team RED - red helmet, red shirt
+    for( auto &sprite : gGraphics.getSpriteVec(8) )
+    {
+        if(sprite.empty())
+            continue;
+
+        sprite.replaceSpriteColor( 6, 4, 0 );     // Yellow -> Red (helmet)
+        sprite.replaceSpriteColor( 14, 12, 0 );
+        sprite.replaceSpriteColor( 5, 4, 0 );     // Purple -> Red (shirt)
+        sprite.replaceSpriteColor( 13, 12, 0 );
+    }
+
+    // Paso 309: Team BLUE - blue helmet, blue shirt
+    for( auto &sprite : gGraphics.getSpriteVec(9) )
+    {
+        if(sprite.empty())
+            continue;
+
+        sprite.replaceSpriteColor( 6, 1, 0 );     // Yellow -> Blue (helmet)
+        sprite.replaceSpriteColor( 14, 9, 0 );
+        sprite.replaceSpriteColor( 5, 1, 0 );     // Purple -> Blue (shirt)
+        sprite.replaceSpriteColor( 13, 9, 0 );
+    }
 
     // Optimize all so far created sprite surfaces
-    for(unsigned int i=0 ; i<4 ; i++)
+    for(unsigned int i=0 ; i<10 ; i++)  // Paso 72 + Paso 309
     {
         auto &spriteVec = gGraphics.getSpriteVec(i);
 
@@ -366,7 +492,7 @@ bool CEGASprit::loadData(const std::string& filename, bool compresseddata)
 
     mLoader.setPermilage(500);
 
-    for(unsigned int i=0 ; i<4 ; i++)
+    for(unsigned int i=0 ; i<10 ; i++)  // Paso 72 + Paso 309
     {
         auto &spriteVec = gGraphics.getSpriteVec(i);
         const int noSprites = spriteVec.size();
@@ -397,6 +523,8 @@ bool CEGASprit::loadData(const std::string& filename, bool compresseddata)
     DerivePlayerSprites( 1, gGraphics.getSpriteVec(1) );
     DerivePlayerSprites( 2, gGraphics.getSpriteVec(2) );
     DerivePlayerSprites( 3, gGraphics.getSpriteVec(3) );
+
+    loadDeathmatchSprites();   // Paso K23-4
 
 
     mLoader.setPermilage(1000);

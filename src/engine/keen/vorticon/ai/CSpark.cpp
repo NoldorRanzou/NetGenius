@@ -12,6 +12,8 @@
 
 #include <base/audio/Audio.h>
 
+int NetTest_GetServerLevel();   // Paso K23-3: lives in NetTest.cpp (0 or more = we are a client)
+
 #define SPARK_BASEFRAME         OBJ_SPARK_DEFSPRITE_EP2
 #define SPARK_ANIMRATE          5
 
@@ -33,6 +35,10 @@ blowx(0), blowy(0)
 // AI for the Spark object in the Tantalus Ray Machine's of ep2
 void CSpark::process()
 {
+	// Paso K23-3: client: the server breaks the machine and sends us the changed blocks
+	if (NetTest_GetServerLevel() >= 0)
+		return;
+
 	int mx,my,x,y;
 
 	mx = getXPosition() >> CSF;

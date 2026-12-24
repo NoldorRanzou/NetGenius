@@ -4,6 +4,9 @@
 
 #include <engine/core/CBehaviorEngine.h>
 
+void NetTest_Notice(const std::string& text);    // Paso K6-1: these live in NetTest.cpp
+std::string NetTest_GetPlayerName(int slot);
+
 namespace galaxy 
 {
     
@@ -32,6 +35,10 @@ void CSpecialItem::getTouchedBy(CSpriteObject& theObject)
 
 		// Sound play
         playSound(GameSound::GET_SPECIAL_ITEM, SoundPlayMode::PLAY_PAUSEALL);
+
+		// Paso K6-1: only the host sees the box, so tell everybody
+		NetTest_Notice(NetTest_GetPlayerName(player->getPlayerIdx()) +
+		               (mFoeID == 0x63 ? " FOUND THE HOOK" : mFoeID == 0x64 ? " FOUND THE SANDWICH" : " FOUND THE ROCKET CARD"));
 
 		switch(mFoeID)
 		{

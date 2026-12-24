@@ -10,6 +10,9 @@
 
 #include <engine/core/CBehaviorEngine.h>
 #include <base/CInput.h>
+// Paso K4-44h: cheats per player (NetTest.cpp)
+bool Cheat_God(int p);
+bool Cheat_Noclip(int p);
 
 namespace galaxy {
 
@@ -46,7 +49,7 @@ void CPlayerDive::kill(const bool force,
                        const bool )
 {
 	// Here were prepare Keen to die, setting the action to die
-    if(!gBehaviorEngine.mCheatmode.god || force)
+    if(!Cheat_God(mPlayerIdx) || force)
 	{
 		if(mp_processState == &CPlayerBase::processDying && yinertia < 0)
 			return;
@@ -73,7 +76,7 @@ const int BREATH_TIME = 60;
 void CPlayerDive::processDiving()
 {
     // No clipping makes player go through walls etc.
-    noclipping = gBehaviorEngine.mCheatmode.noclipping;
+    noclipping = Cheat_Noclip(mPlayerIdx);
 
     // If Released set to false
     if(!mPlaycontrol[PA_JUMP])

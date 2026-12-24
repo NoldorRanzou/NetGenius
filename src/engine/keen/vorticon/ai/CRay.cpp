@@ -6,6 +6,19 @@
 #include "engine/core/CBehaviorEngine.h"
 
 #include <graphics/GsGraphics.h>
+#include <base/GsLogging.h>
+#include <string>
+
+// Deathmatch: kills scored by each player
+int gFrags[8] = {0};
+bool gKilledByPlayer[8] = {false};  // Paso 127: was the last death a kill by another player?
+extern bool DEATHMATCH;  // Paso 139: lives in CPlayGameLevel.cpp
+extern bool gTeams;               // Paso 303: lives in CPlayGameLevel.cpp
+int NetTest_GetPlayerTeam(int slot);  // Paso 303: lives in NetTest.cpp
+void NetTest_SetKiller(int victim, int killer);   // Paso K4-56b: lives in NetTest.cpp
+std::vector<BombBlast> gBombBlasts;  // Step F4-7: explosions of this frame
+
+bool DM_NewItems();   // Paso K23-4: lives in CPlayerItems.cpp (true = Keen 2 or 3)
 
 #define Sprite gGraphics.Sprite
 
@@ -71,6 +84,9 @@ void CRay::process()
 
 void CRay::setZapped()
 {
+	// Step F4-7: a bomb explodes here: remember it, the level hurts the Keens around it
+	if (mIsBomb)
+		gBombBlasts.push_back({ getXMidPos(), getYDownPos(), (int)owner.ID, mDamage });
 	state = RAY_STATE_ZAPZOT;
 	zapzottimer = RAY_ZAPZOT_TIME;
 
@@ -101,6 +117,21 @@ void CRay::setZapped()
 		moveUp(2);
 	else
 		moveLeft(4);
+
+	// Step G8: a bomb shows its own big explosion (sprite 116, 32x32), centered on the blast
+	if (mIsBomb && gBehaviorEngine.getEpisode() == 1)
+	{
+		mSpriteIdx = 116;
+		moveToForce(GsVec2D<int>(getXMidPos() - (16<<STC), getYDownPos() - (24<<STC)));
+		zapzottimer = RAY_ZAPZOT_TIME * 2;  // Stays on screen twice as long as a laser zap
+	}
+	// Paso K23-4: Keen 2 and 3: the same, with the NetKeen explosion (24x23)
+	if (mIsBomb && DM_NewItems())
+	{
+		mSpriteIdx = DM_SPR_BLAST;
+		moveToForce(GsVec2D<int>(getXMidPos() - (12<<STC), getYDownPos() - (17<<STC)));
+		zapzottimer = RAY_ZAPZOT_TIME * 2;
+	}
 }
 
 void CRay::gotZapped()
@@ -111,7 +142,39 @@ void CRay::gotZapped()
 
 void CRay::moveinAir()
 {
-
+	// Step F4-4: bomb: flies in an arc (gravity) and explodes when it touches the floor
+	if (mIsBomb)
+	{
+	    // Step G6: the bomb uses its own sprite (slot 115, replaced in keen1_dm3)
+		if (gBehaviorEngine.getEpisode() == 1) mSpriteIdx = 115;
+		if (DM_NewItems()) mSpriteIdx = DM_SPR_BOMB;   // Paso K23-4: Keen 2 and 3
+		mVelY += 4;                      // Gravity
+		if (mVelY > 128) mVelY = 128;    // Max fall speed
+		if (mVelY < 0)
+		{
+			if (blockedu) mVelY = 0;     // Hit a ceiling: start falling
+			else moveUp(-mVelY);
+		}
+		else if (blockedd)
+		{
+			state = RAY_STATE_SETZAPZOT;  // Touched the floor: boom
+			canbezapped = false;
+			if (onscreen) playSound(GameSound::SHOT_HIT);
+		}
+		else
+			moveDown(mVelY);
+	}
+	// Step T2: triple laser: side shots drift a little up or down while they fly
+	if (mDriftY < 0)
+	{
+		if (blockedu) { state = RAY_STATE_SETZAPZOT; canbezapped = false; }  // Hit a ceiling
+		else moveUp(-mDriftY);
+	}
+	else if (mDriftY > 0)
+	{
+		if (blockedd) { state = RAY_STATE_SETZAPZOT; canbezapped = false; }  // Hit a floor
+		else moveDown(mDriftY);
+	}
 	if (m_HorDir == RIGHT)
 	{
 		// don't go through bonklethal tiles, even if they're not solid
@@ -175,16 +238,55 @@ void CRay::getTouchedBy(CSpriteObject &neutralObject)
 			}
             else
             {
-               if(theObject.getSpriteVariantIdx() != getSpriteVariantIdx())
+               // Paso 307: compare player numbers, not colors (teammates may share a color)
+               CPlayer* target = dynamic_cast<CPlayer*>(&theObject);
+               if(target != nullptr && (size_t)target->m_index != owner.ID)
                {
-                   if (!gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value)
+                   if (!DEATHMATCH && !gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value)
                    {
                        return;
                    }
+                   // Remember if the victim was alive before the shot
+                   CPlayer* victim = dynamic_cast<CPlayer*>(&theObject);
+				    // Paso 303: team Deathmatch: shots go through teammates (no friendly fire)
+                   if (gTeams && victim != nullptr && victim->m_index < 8 &&
+                       NetTest_GetPlayerTeam((int)owner.ID) == NetTest_GetPlayerTeam((int)victim->m_index))  // Paso 307
+                       return;
+					// Step F4-7: a bomb does not hurt on touch: it explodes and the blast does the damage
+                   if (mIsBomb)
+                   {
+                       state = RAY_STATE_SETZAPZOT;
+                       canbezapped = false;
+                       return;
+                   }
+                   const bool wasAlive = (victim != nullptr && victim->pdie == 0);
 
                    state = RAY_STATE_SETZAPZOT;
                    canbezapped = false;
-                   theObject.getShotByRay(owner.obj_type);
+                    // Step F1-3: Deathmatch: a shot takes 40 health; only the hit that empties it kills
+                   bool lethal = true;
+                   if (DEATHMATCH && victim != nullptr && !victim->ankhtime && !victim->ankhmode)
+                   {
+                        victim->inventory.health -= mDamage;  // Step T2: each shot has its own damage
+                       lethal = (victim->inventory.health <= 0);
+                   }
+                   if (lethal)
+                       theObject.getShotByRay(owner.obj_type);
+
+                   // Deathmatch: count the kill only if the shot really killed it
+                   const int shooter = (int)owner.ID;  // Paso 307: the player number that fired
+                   if (wasAlive && victim->pdie != 0 && shooter >= 0 && shooter < 8)
+                   {
+                       gFrags[shooter]++;
+                       if (victim->m_index < 8)
+                       {
+                           gKilledByPlayer[victim->m_index] = true;  // Paso 127: not a suicide
+                           NetTest_SetKiller((int)victim->m_index, shooter);   // Paso K4-56b: for the obituary
+                       }
+                       gLogging.textOut(FONTCOLORS::GREEN,
+                           "[DM] Player " + std::to_string(shooter + 1) +
+                           " kills: " + std::to_string(gFrags[shooter]) + "\n");
+                   }
                }
             }
 		}

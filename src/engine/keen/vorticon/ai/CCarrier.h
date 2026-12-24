@@ -22,10 +22,21 @@ public:
     void moveCarrierRight(const int amnt);
     void moveCarrierUp(const int amnt);
     void moveCarrierDown(const int amnt);
+
+    // Paso K23-1: client: the server says where this platform is. Our own Keen rides along with it
+    void netMoveTo(const int x, const int y);
+
+    // Paso K23-1: nobody stands here any more (it was shot, or it is gone)
+    void releaseRiders();
     
 private:
 
     std::vector<CPlayer*> mCarriedPlayerVec;
+
+    // Paso K23-1: client: where we drew it the last time
+    bool mHasNetPos = false;
+    int mNetX = 0;
+    int mNetY = 0;
 };
 
 #endif // CCARRIER_H

@@ -219,6 +219,10 @@ void Audio::destroy()
 
     m_OPL_Player.shutdown();
 
+    // Paso K4-70b: forget the sound channels first. SDL_mixer does not do it by itself,
+    // and loading a song after SOUND OFF closed the game
+    Mix_AllocateChannels(0);
+
     Mix_CloseAudio();
 
 }

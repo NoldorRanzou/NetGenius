@@ -19,18 +19,38 @@
 
 const int LVLS_SHIP = 20;
 
+// Lives in NetTest.cpp: true if a player is connected in that slot
+bool NetTest_IsSlotActive(int slot);
+int NetTest_GetServerLevel();  // Paso 116m: lives in NetTest.cpp (>= 0 = we are an online client)
+bool NetTest_GetInventory(int i, void* out, int size);  // Paso 116m-2: lives in NetTest.cpp
+bool Net_IsKeenOfThisWindow(int i);  // Paso K23-3: lives in CPlayGameVorticon.cpp
+int NetTest_GetServerStartResult();                  // Paso K23-4: lives in NetTest.cpp (1 = we are the server)
+std::string NetTest_GetPlayerName(int slot);         // Paso K23-4: lives in NetTest.cpp
+void NetTest_Notice(const std::string& text);        // Paso K23-4: lives in NetTest.cpp
+static Uint32 sNoEnterUntil = 0;     // Paso K23-4: server: just back on the map: nobody enters a level until this time
+extern bool gHostReading;            // Paso K23-3: the host reads a message and the game goes on behind it
+
 void CPlayGameVorticon::processOnWorldMap()
 {            
     const int numPlayers = static_cast<int>(m_Player.size());
     for( int i=0 ; i<numPlayers ; i++ )
 	{
 		CPlayer &player = m_Player[i];
+		
+		// Paso K23-3: the host reads a message: only his own Keen waits
+		if (i == 0 && gHostReading)
+			continue;
+
+		// Network: a connected player's Keen must be visible on the map
+		if (i < 8 && NetTest_IsSlotActive(i) &&
+		    !player.hideplayer && !player.beingteleported)
+			player.dontdraw = false;
 
 		// Perform player Objects...
 		player.processWorldMap();
 		
 		if(m_showKeensLeft)
-		  break;
+		  continue;  // Paso 116x-2: was "break": every player keeps moving, nobody enters a level while the box is shown
 
 		// entered a level, used ship, teleporter, etc.
 		if( !player.hideplayer && !player.beingteleported )
@@ -59,7 +79,10 @@ void CPlayGameVorticon::processOnWorldMap()
 
 					case LVLS_SHIP:
 					{
-						if (m_Episode==1)
+						if (!Net_IsKeenOfThisWindow(i))
+						{	// Paso K23-3: the ship of another player's Keen: no message in this window
+						}
+						else if (m_Episode==1)
 							YourShipNeedsTheseParts();
 						else if (m_Episode==3)
 							ShipEp3();
@@ -72,6 +95,12 @@ void CPlayGameVorticon::processOnWorldMap()
 					default: // a regular level
 						// Check if Level has been completed or the Level-Replayability is enabled
 						if( useobject>32 )
+						    break;
+
+						// Paso K23-4: online, only the server decides who enters and where (the clients follow it)
+						if( NetTest_GetServerLevel() >= 0 )
+						    break;
+						if( NetTest_GetServerStartResult() == 1 && SDL_GetTicks() < sNoEnterUntil )
 						    break;
 						
                         if( !mpLevelCompleted[useobject & 0x7fff] || gBehaviorEngine.mOptions[GameOption::LVLREPLAYABILITY].value )
@@ -91,6 +120,16 @@ void CPlayGameVorticon::processOnWorldMap()
 							init();
 
                             gEffectController.setupEffect(pColorMergeFX);
+
+							// Paso K23-4: the first one to press the button wins. We must leave here: the map is another
+							// one now, and a second Keen pressing at the same moment would load a second level on top
+							int connected = 0;
+							for( int k=0 ; k<numPlayers && k<8 ; k++ )
+								if( NetTest_IsSlotActive(k) )
+									connected++;
+							if( NetTest_GetServerStartResult() == 1 && connected > 1 )
+								NetTest_Notice(NetTest_GetPlayerName(i) + " ENTERED LEVEL " + std::to_string(int(m_Level)));
+							return;
 						}
 						break;
 					}
@@ -125,6 +164,7 @@ void CPlayGameVorticon::goBacktoMap()
 
 	m_level_command = START_LEVEL;
 	m_Level = WM_MAP_NUM;
+	sNoEnterUntil = SDL_GetTicks() + 1500;   // Paso K23-4: time for every client to be back on the map too
 	gMusicPlayer.stop();
 	// Now that the new level/map will be loaded, the players aren't dead anymore!
 	std::vector<CPlayer>::iterator player= m_Player.begin();
@@ -208,6 +248,19 @@ void CPlayGameVorticon::showKeensLeft()
 
     const unsigned int KEENSLEFT_X = 7*scW;
     const unsigned int KEENSLEFT_Y = 10*scH;
+	
+    // Paso 116m-2: online client: redraw the box every 1/4 second with the newest lives from the server
+    {
+        static Uint32 sLastRedraw = 0;
+        const Uint32 now = SDL_GetTicks();
+        if (!mKeenLeftSfc.empty() && NetTest_GetServerLevel() >= 0 && now - sLastRedraw > 250)
+        {
+            for (int p = 0; p < numPlayers && p < 8; p++)
+                NetTest_GetInventory(p, &m_Player[p].inventory, (int)sizeof(m_Player[p].inventory));
+            mKeenLeftSfc.tryToDestroy();  // The code below draws it again with the new lives
+            sLastRedraw = now;
+        }
+    }
 
     if(mKeenLeftSfc.empty())
 	{
@@ -267,7 +320,7 @@ void CPlayGameVorticon::showKeensLeft()
 
         mKeenLeftSfc.makeBlitCompatible();
 	}
-	else
+		if (!mKeenLeftSfc.empty())  // Paso 116m: was "else", so the box is also shown the frame it is drawn
 	{
 		keenleft_rect.x = (KEENSLEFT_X+1)*8;
         keenleft_rect.y = (KEENSLEFT_Y - numPlayers + 2)*8;

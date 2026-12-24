@@ -109,19 +109,19 @@ void CAbout::init()
 
         mLogoBmp.loadBmp(GetFullFileName(path));
 
-        m_lines.push_back("Commander Genius is an interpreter");
-        m_lines.push_back("made with the goal of recreating");
-        m_lines.push_back("the engine that was used to power");
-        m_lines.push_back("the Commander Keen series.");
+        // Paso 505d: NetGenius text (the original Commander Genius team keeps its credit)
+        m_lines.push_back("NetGenius is an online multiplayer");
+        m_lines.push_back("version of Commander Genius, with");
+        m_lines.push_back("Deathmatch for up to 8 players.");
         m_lines.push_back("");
-        m_lines.push_back("However, we are also trying to add");
-        m_lines.push_back("better support for modern systems");
-        m_lines.push_back("to the games, so they can run more");
-        m_lines.push_back("smoothly than they did under DOS.");
+        m_lines.push_back("NetGenius by Noldor Ranzou");
         m_lines.push_back("");
-        m_lines.push_back("Thank you for supporting us by");
-        m_lines.push_back("downloading Commander Genius and");
-        m_lines.push_back("we hope you will report any bugs.");
+        m_lines.push_back("Based on Commander Genius, an");
+        m_lines.push_back("interpreter made by the");
+        m_lines.push_back("Commander Genius Team to recreate");
+        m_lines.push_back("the Commander Keen engine.");
+        m_lines.push_back("");
+        m_lines.push_back("Thanks to the original authors!");
     }
 
     switch(ExeFile.getEpisode())

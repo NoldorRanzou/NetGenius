@@ -46,7 +46,7 @@ GameMenu( GsRect<float>(0.25f, 0.24f, 0.5f, 0.5f), style )
                             new StartHelpEv( StartHelpEv::Variant::ABOUT_ID ),
                                 style ) );
 
-    mpMenuDialog->add(new GameButton( "About CG",
+    mpMenuDialog->add(new GameButton( "About NetGenius",
                             new StartHelpEv( StartHelpEv::Variant::ABOUT_CG ),
                                 style ) );
 

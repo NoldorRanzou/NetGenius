@@ -33,6 +33,9 @@ public:
 	virtual void draw();
 	
 	virtual bool calcVisibility();
+	
+	// Paso K4-27a: network: push the platform (and whoever stands on it) towards the server's platform
+	void netNudge(const int dx, const int dy) { movePlatX(dx); movePlatY(dy); }
 
 protected:
 

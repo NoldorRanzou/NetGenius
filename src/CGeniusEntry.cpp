@@ -25,6 +25,7 @@ void switch_exit();
 #include "engine/CGameLauncher.h"
 
 #include <base/audio/Audio.h>
+#include <cstdlib>
 
 /**
  * @brief registerEvents Register all events, which are
@@ -42,7 +43,17 @@ bool NetTest_StartServer();
 void NetTest_StopServer();
 bool NetTest_Connect(const char* ip);
 void NetTest_StopClient();
-
+void NetTest_SetPort(int port);
+void NetTest_SetMaxPing(int ms);
+void NetTest_SetMaxSpectators(int n);  // Paso 187
+void NetTest_SetSpectate(bool on);  // Paso 172b
+void NetTest_SetSpecChat(int on);   // Paso 197
+void NetTest_SetDedicated(bool on); // Paso 111a
+void NetTest_SetFakeMissing(int level);  // Paso 125d (TEST)
+void NetTest_SetGetFolderTest(bool on);  // Paso 410d (TEST)
+void NetTest_AddArgSetting(const char* name, const char* value);  // Paso 501c
+void SetMyPlayerNameFromLaunch(const std::string& raw);  // Paso 503b: lives in MainMenu.cpp
+extern int gMyTeam;  // Paso 503b: lives in NetTest.cpp (0 = RED, 1 = BLUE)
 
 /**
  * @brief  This is the function where CG begins
@@ -73,7 +84,7 @@ int CommanderGenius_Run(int argc, char *argv[])
     switch_init();
 #endif
 
-    const std::string appName = "Commander Genius";
+    const std::string appName = "NetGenius";
     gApp.setName(appName);
 
     // Check if CG should look into a given directory
@@ -118,10 +129,10 @@ int CommanderGenius_Run(int argc, char *argv[])
     bool enableLogfile;
     gSettings.loadGenerals(enableLogfile);
 
-
-    if( !gLogging.initLogSystem("CGLog.html", appName, CGVERSION, enableLogfile) )
+    #define NETGENIUS_VERSION "1.0"  // Paso 508b: keep it the same as in CGameLauncher.cpp
+    if( !gLogging.initLogSystem("NGLog.html", appName, NETGENIUS_VERSION " (Commander Genius " CGVERSION ")", enableLogfile) )
     {
-        errors << "Not even able to create \"CGLog.html\"." << endl;
+        errors << "Not even able to create \"NGLog.html\"." << endl;
         return 1;
     }
 
@@ -164,10 +175,26 @@ int CommanderGenius_Run(int argc, char *argv[])
         gSettings.loadDefaultGameCfg();
     }
 
-    gLogging.textOut(FONTCOLORS::GREEN,"Initializing the Sound system...\n");
-    if(!gAudio.init())
+    // Paso 112a: a dedicated server plays no sound (nobody is listening)
+    bool dedicatedMode = false;
+    for(int i = 1; i < argc; i++)
+        if(std::string(argv[i]) == "-dedicated")
+            dedicatedMode = true;
+
+    if(dedicatedMode)
     {
-        gLogging.textOut(FONTCOLORS::RED,"Failed to init the sound system...\n");
+        gLogging.textOut(FONTCOLORS::GREEN,"[NET] Dedicated server: sound is off\n");
+        // Paso 122b: draw with the processor, so no graphics card is needed (VPS)
+        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
+        gLogging.textOut(FONTCOLORS::GREEN,"[NET] Dedicated server: software drawing\n");
+    }
+    else
+    {
+        gLogging.textOut(FONTCOLORS::GREEN,"Initializing the Sound system...\n");
+        if(!gAudio.init())
+        {
+            gLogging.textOut(FONTCOLORS::RED,"Failed to init the sound system...\n");
+        }
     }
 
     gLogging.textOut(FONTCOLORS::GREEN,"Initializing Network (ENet)...\n");
@@ -175,12 +202,83 @@ int CommanderGenius_Run(int argc, char *argv[])
     {
         gLogging.textOut(FONTCOLORS::RED,"Failed to init ENet...\n");
     }
+    
+    // If the game was started with "-port 7778", use that port
+    // (this goes BEFORE starting the server or connecting)
+    for(int i = 1; i + 1 < argc; i++)
+    {
+        if(std::string(argv[i]) == "-port")
+        {
+            NetTest_SetPort(std::atoi(argv[i + 1]));
+        }
+    // "-maxping 250": kick players whose ping stays above 250 ms
+        if(std::string(argv[i]) == "-maxping")
+        {
+            NetTest_SetMaxPing(std::atoi(argv[i + 1]));
+        }
+     // Paso 187: "-maxspec 2": how many spectators may watch (0 to 4)
+        if(std::string(argv[i]) == "-maxspec")
+        {
+            NetTest_SetMaxSpectators(std::atoi(argv[i + 1]));
+        }
+    // Paso 197: "-specchat 0" = players do not read spectators
+        if(std::string(argv[i]) == "-specchat")
+        {
+            NetTest_SetSpecChat(std::atoi(argv[i + 1]));
+        }
+        // Paso 125d (TEST): "-fakemissing 5" = pretend we don't have level 5
+        if(std::string(argv[i]) == "-fakemissing")
+        {
+            NetTest_SetFakeMissing(std::atoi(argv[i + 1]));
+        }
+                // Paso 501c: server.cfg settings as launch arguments ("-fraglimit 20 -items fast")
+        {
+            static const char* cfgNames[] = {"mode", "players", "game", "levels",
+                "fraglimit", "timelimit", "monsters", "suicide", "teams",
+                "items", "ammo", "shield", "lives", "cooplives",
+                "cheats", "votes"};  // Paso 510a
+            for (const char* n : cfgNames)
+                if (std::string(argv[i]) == std::string("-") + n)
+                    NetTest_AddArgSetting(n, argv[i + 1]);
+        }
+                // Paso 503b: "-name PLAYER" = my name for this time, "-team blue" = my team
+        if(std::string(argv[i]) == "-name")
+            SetMyPlayerNameFromLaunch(argv[i + 1]);
+        if(std::string(argv[i]) == "-team")
+        {
+            const std::string team = argv[i + 1];
+            gMyTeam = (team == "blue" || team == "BLUE" || team == "1") ? 1 : 0;  // Anything else = RED
+        }
+    }
+    
+    // Paso 172b: "-spectate" = join to watch, without a Keen
+    // (read BEFORE "-connect", so the server gets the note on the first call)
+    for(int i = 1; i < argc; i++)
+    {
+        if(std::string(argv[i]) == "-spectate")
+        {
+            NetTest_SetSpectate(true);
+        }
+        // Paso 410d (TEST): "-getfolder" = download the server's folder into "<folder>_net"
+        if(std::string(argv[i]) == "-getfolder")
+        {
+            NetTest_SetGetFolderTest(true);
+        }
+    }
 
       // If the game was started with "-server", start the server
     for(int i = 1; i < argc; i++)
     {
         if(std::string(argv[i]) == "-server")
         {
+            NetTest_StartServer();
+        }
+        // Paso 110: "-dedicated" = server with no player of its own
+        // (for now it starts the server like "-server" and says so)
+        if(std::string(argv[i]) == "-dedicated")
+        {
+            gLogging.textOut(FONTCOLORS::GREEN,"[NET] Dedicated server mode ON\n");
+            NetTest_SetDedicated(true);
             NetTest_StartServer();
         }
         // "-connect" connects to a server. Default IP = this same PC.

@@ -236,6 +236,8 @@ public:
     bool mFuseInLevel = false;
 
     GsVec2D<int> mGamePlayPos;    
+    // NetGenius K4-22: every tile changed since the level was loaded (key = plane, y, x; value = new tile)
+    std::map<Uint32, Uint16> mNetTileChanges;
 
 
 

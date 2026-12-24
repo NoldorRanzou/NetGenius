@@ -30,6 +30,13 @@ struct stInventory
 
     bool canlooseitem[4] = {0,0,0,0};
 
+    int timeLeftSec = -1;   // Deathmatch: seconds left in the round (sent to clients)
+    int health = 100;       // Step F1-1: Deathmatch: player health (0 = dead, max 200)
+    int laserType = 0;      // Step T1: special laser: 0 = normal, 1 = triple, 2 = rapid
+    int laserShots = 0;     // Step T1: shots left with the special laser (0 = back to normal)
+    int doubleDamage = 0;   // Step D3: 1 = double damage active (sent to clients, Keen is drawn red)
+    int bombs = 0;          // Step F4-1: Deathmatch: throwable bombs (max 9)
+
     void serialize(GsKit::ptree &node);
 
     void deserialize(GsKit::ptree &node);

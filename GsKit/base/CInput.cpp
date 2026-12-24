@@ -24,7 +24,63 @@
 #endif
 // Network: players controlled remotely ignore the local keyboard
 static bool gRemoteControlled[8] = {false};
-static Uint32 gBlockLocalUntil = 0;  // Local keys ignored until this time (ms
+static Uint32 gBlockLocalUntil = 0;  // Local keys ignored until this time (ms)
+// Paso 205: chat typing mode (true = the keys are for writing, not for Keen)
+static bool gChatTyping = false;
+int NetTest_GetPlayerPing(int slot);  // lives in NetTest.cpp (-1 = not online)
+bool Chat_IsTyping()
+{
+    return gChatTyping;
+}
+static std::string gChatTypingText;      // Paso 206: what the player is writing
+static bool gChatSkipNextT = false;      // Paso 206: ignore the "t" of the key that opened the chat
+static SDL_Keycode gChatOpenKey = SDLK_t;  // Paso 217: the key that opened the chat
+static bool gChatTeamMode = false;  // Paso 218: true = only my team will read it
+bool Chat_IsTeamMode() { return gChatTeamMode; }
+bool Chat_IsTyping();                    // Paso 181c
+static bool gScoreboardHeld = false;     // Paso TAB3b: the scoreboard key is being held
+bool NetTest_IsMatchOver();              // Paso K4-48f3: lives in NetTest.cpp
+bool Input_IsScoreboardHeld()            // Paso TAB3b: true while the key is held
+{
+    return gScoreboardHeld && !NetTest_IsMatchOver();   // Paso K4-48f3: not over the final scores
+}
+static bool gJoinWatchPressed = false;   // Paso 182b: the "Join/Watch" key was pressed
+bool Input_TakeJoinWatchPress()          // Paso 182b: true once per press
+{
+    const bool pressed = gJoinWatchPressed;
+    gJoinWatchPressed = false;
+    return pressed;
+}
+static bool gFreeCamPressed = false;     // Paso 181c: the "Free cam" key was pressed
+bool Input_TakeFreeCamPress()            // Paso 181c: true once per press
+{
+    const bool pressed = gFreeCamPressed;
+    gFreeCamPressed = false;
+    return pressed;
+}
+static bool gPausePressed = false;       // Paso K4-39b: the PAUSE key was pressed
+bool Input_TakePausePress()              // Paso K4-39b: true once per press
+{
+    const bool pressed = gPausePressed;
+    gPausePressed = false;
+    return pressed;
+}
+extern bool gTeams;                 // Paso 218: lives in CPlayGameLevel.cpp
+bool NetTest_IsSpectator();         // Paso 196: lives in NetTest.cpp
+void NetTest_Say(const std::string& raw);               // lives in NetTest.cpp
+void NetTest_SayTeam(const std::string& raw);           // Paso 219: lives in NetTest.cpp
+std::string NetTest_CleanTyped(const std::string& raw); // lives in NetTest.cpp
+const std::string& Chat_GetTypingText()
+{
+    return gChatTypingText;
+}
+
+// Paso 207: the game calls this every frame while the level is running (no menu open)
+static Uint32 gChatGameSeenAt = 0;
+void Chat_GameIsRunning()
+{
+    gChatGameSeenAt = SDL_GetTicks();
+}
 
 #if defined(TARGET_OS_IPHONE) || defined(TARGET_IPHONE_SIMULATOR)
 //#define MOUSEWRAPPER 1
@@ -149,6 +205,16 @@ void CInput::resetControls(const int player)
 
     curInput[IC_QUICKSAVE].keysym = SDLK_F6;
     curInput[IC_QUICKLOAD].keysym = SDLK_F9;
+    curInput[IC_CHAT].keysym = SDLK_t;      // Paso 214
+    curInput[IC_TEAMCHAT].keysym = SDLK_y;  // Paso 214
+    curInput[IC_FREECAM].keysym = SDLK_f;   // Paso 181b
+    curInput[IC_JOINWATCH].keysym = SDLK_j; // Paso 182a
+    curInput[IC_SCOREBOARD].keysym = SDLK_TAB; // Paso TAB3
+    curInput[IC_BOMB].keysym = SDLK_b;  // Step K1
+    curInput[IC_LOOKUP].keysym = SDLK_w;     // Paso K4-78b
+    curInput[IC_LOOKDOWN].keysym = SDLK_s;   // Paso K4-78b
+    curInput[IC_LOOKLEFT].keysym = SDLK_a;   // Paso K4-78b
+    curInput[IC_LOOKRIGHT].keysym = SDLK_d;  // Paso K4-78b
 
     // And those are the default joystick handlings, but they are disabled by default
     curInput[IC_LEFT].joyeventtype = (unsigned int)EType::KEYBOARD;
@@ -217,6 +283,25 @@ void CInput::resetControls(const int player)
     curInput[IC_QUICKLOAD].joybutton = 9;
     curInput[IC_QUICKLOAD].ctlrbutton = 9;
     curInput[IC_QUICKLOAD].which = 0;
+    
+    // Paso 214: chat keys are keyboard keys
+    curInput[IC_CHAT].joyeventtype = (unsigned int)EType::KEYBOARD;
+    curInput[IC_CHAT].which = 0;
+    curInput[IC_TEAMCHAT].joyeventtype = (unsigned int)EType::KEYBOARD;
+    curInput[IC_TEAMCHAT].which = 0;
+    curInput[IC_FREECAM].joyeventtype = (unsigned int)EType::KEYBOARD;  // Paso 181b
+    curInput[IC_FREECAM].which = 0;
+    curInput[IC_JOINWATCH].joyeventtype = (unsigned int)EType::KEYBOARD;  // Paso 182a
+    curInput[IC_JOINWATCH].which = 0;
+    curInput[IC_SCOREBOARD].joyeventtype = (unsigned int)EType::KEYBOARD;  // Paso TAB3
+    curInput[IC_SCOREBOARD].which = 0;
+    curInput[IC_BOMB].joyeventtype = (unsigned int)EType::KEYBOARD;  // Step K1
+    curInput[IC_BOMB].which = 0;
+    for (int c = IC_LOOKUP; c <= IC_LOOKRIGHT; c++)   // Paso K4-78b
+    {
+        curInput[c].joyeventtype = (unsigned int)EType::KEYBOARD;
+        curInput[c].which = 0;
+    }
 
 #endif
 
@@ -377,6 +462,33 @@ void CInput::loadControlconfig(const std::string &presetName)
             setupInputCommand( curInput, IC_QUICKSAVE, value );
             Configuration.ReadString( section, "Quickload", value, "F9");
             setupInputCommand( curInput, IC_QUICKLOAD, value );
+            
+            // Paso 215: chat keys (116 = T, 121 = Y)
+            Configuration.ReadString( section, "Chat", value, "Key 116 (T)");
+            setupInputCommand( curInput, IC_CHAT, value );
+            Configuration.ReadString( section, "TeamChat", value, "Key 121 (Y)");
+            setupInputCommand( curInput, IC_TEAMCHAT, value );
+            // Paso 181b: free camera key (102 = F)
+            Configuration.ReadString( section, "FreeCam", value, "Key 102 (F)");
+            setupInputCommand( curInput, IC_FREECAM, value );
+            // Paso 182a: join/watch key (106 = J)
+            Configuration.ReadString( section, "JoinWatch", value, "Key 106 (J)");
+            setupInputCommand( curInput, IC_JOINWATCH, value );
+            // Paso TAB3: scoreboard key (9 = TAB)
+            Configuration.ReadString( section, "Scoreboard", value, "Key 9 (Tab)");
+            setupInputCommand( curInput, IC_SCOREBOARD, value );
+            // Step K1: bomb key (98 = B)
+            Configuration.ReadString( section, "Bomb", value, "Key 98 (B)");
+            setupInputCommand( curInput, IC_BOMB, value );
+            // Paso K4-78b: keys that move the view (119 = W, 115 = S, 97 = A, 100 = D)
+            Configuration.ReadString( section, "LookUp", value, "Key 119 (W)");
+            setupInputCommand( curInput, IC_LOOKUP, value );
+            Configuration.ReadString( section, "LookDown", value, "Key 115 (S)");
+            setupInputCommand( curInput, IC_LOOKDOWN, value );
+            Configuration.ReadString( section, "LookLeft", value, "Key 97 (A)");
+            setupInputCommand( curInput, IC_LOOKLEFT, value );
+            Configuration.ReadString( section, "LookRight", value, "Key 100 (D)");
+            setupInputCommand( curInput, IC_LOOKRIGHT, value );
 
             Configuration.ReadKeyword( section, "TwoButtonFiring", &TwoButtonFiring[i], false);
             Configuration.ReadKeyword( section, "Analog", &mAnalogAxesMovement[i], false);
@@ -434,6 +546,16 @@ void CInput::saveControlconfig(const std::string &presetName)
         Configuration.WriteString(section, "Back", getEventName(IC_BACK, inputVal));
         Configuration.WriteString(section, "Quicksave", getEventName(IC_QUICKSAVE, inputVal));
         Configuration.WriteString(section, "Quickload", getEventName(IC_QUICKLOAD, inputVal));
+        Configuration.WriteString(section, "Chat", getEventName(IC_CHAT, inputVal));          // Paso 215
+        Configuration.WriteString(section, "TeamChat", getEventName(IC_TEAMCHAT, inputVal));  // Paso 215
+        Configuration.WriteString(section, "FreeCam", getEventName(IC_FREECAM, inputVal));    // Paso 181b
+        Configuration.WriteString(section, "JoinWatch", getEventName(IC_JOINWATCH, inputVal)); // Paso 182a
+        Configuration.WriteString(section, "Scoreboard", getEventName(IC_SCOREBOARD, inputVal)); // Paso TAB3
+        Configuration.WriteString(section, "Bomb", getEventName(IC_BOMB, inputVal));  // Step K1
+        Configuration.WriteString(section, "LookUp", getEventName(IC_LOOKUP, inputVal));        // Paso K4-78b
+        Configuration.WriteString(section, "LookDown", getEventName(IC_LOOKDOWN, inputVal));    // Paso K4-78b
+        Configuration.WriteString(section, "LookLeft", getEventName(IC_LOOKLEFT, inputVal));    // Paso K4-78b
+        Configuration.WriteString(section, "LookRight", getEventName(IC_LOOKRIGHT, inputVal));  // Paso K4-78b
 
         // Optional tweaks
         Configuration.SetKeyword(section, "TwoButtonFiring", TwoButtonFiring[i]);
@@ -969,6 +1091,21 @@ void CInput::pollEvents()
         case SDL_KEYUP:
             passSDLEventVec = processKeys(0);
             break;
+        case SDL_TEXTINPUT:  // Paso 206: letters typed while the chat line is open
+            if (gChatTyping)
+            {
+                std::string piece = Event.text.text;
+                char first = piece.empty() ? 0 : piece[0];              // Paso 217
+                if (first >= 'A' && first <= 'Z') first = first + 32;   // Paso 217: to lowercase
+                if (gChatSkipNextT && piece.size() == 1 && first == (char)gChatOpenKey)
+                    piece.clear();  // This is the T that opened the chat
+                gChatSkipNextT = false;
+                gChatTypingText += NetTest_CleanTyped(piece);
+                if (gChatTypingText.size() > 60)
+                    gChatTypingText.resize(60);  // 60 letters at most
+                passSDLEventVec = false;
+            }
+            break;
         case SDL_JOYAXISMOTION:
             passSDLEventVec = true;
             processJoystickAxis();
@@ -1306,8 +1443,12 @@ void CInput::processJoystickAxis(void)
     const auto evWhich = mJoyIdToInputIdx[Event.jaxis.which];
 
     // Input for player commands
+    int axisPlayer = -1;  // Paso 111f
     for(auto &input : mInputCommands)
     {
+        axisPlayer++;
+        if (axisPlayer < 8 && gRemoteControlled[axisPlayer])
+            continue;  // Paso 111f: the network controls this player
         for(auto &curInput : input)
         {
             // Only axis types
@@ -1347,6 +1488,8 @@ void CInput::processJoystickHat()
     for(int j=0 ; j<NUM_INPUTS ; j++)
     {
         auto &input = mInputCommands[j];
+        if (j < 8 && gRemoteControlled[j])
+        continue;  // Paso 111f: the network controls this player
         for(int i=0 ; i<MAX_COMMANDS ; i++)
         {
             stInputCommand &command = input[i];
@@ -1376,8 +1519,12 @@ void CInput::processJoystickButton(int value)
 #else
     const auto evWhich = mJoyIdToInputIdx[Event.jbutton.which];
 
+    int buttonPlayer = -1;  // Paso 111f
     for( auto &inputCommand : mInputCommands)
     {
+        buttonPlayer++;
+        if (buttonPlayer < 8 && gRemoteControlled[buttonPlayer])
+            continue;  // Paso 111f: the network controls this player
         auto &inputs = inputCommand;
         for( auto &input : inputs)
         {
@@ -1408,6 +1555,84 @@ void CInput::sendKey(int key){	immediate_keytable[key] = true;	}
 bool CInput::processKeys(int keydown)
 {
     bool passSDLEventVec = true;
+
+    // Paso K4-39b: remember the PAUSE key here, so even a very short press is never missed
+    if (keydown && Event.key.keysym.sym == SDLK_PAUSE)
+        gPausePressed = true;
+    
+    // Paso 205-206: while typing, keys never reach Keen or the menu
+    if (gChatTyping)
+    {
+        if (keydown)
+        {
+            const SDL_Keycode k = Event.key.keysym.sym;
+            if (k == SDLK_RETURN || k == SDLK_KP_ENTER)
+            {
+                if (gChatTeamMode)
+                    NetTest_SayTeam(gChatTypingText);  // Paso 219: only my team
+                else
+                    NetTest_Say(gChatTypingText);  // Send it (empty = nothing is sent)
+                gChatTypingText.clear();
+                gChatTyping = false;
+                gLogging << "[CHAT] Typing closed" << CLogFile::endl;
+            }
+            else if (k == SDLK_ESCAPE)
+            {
+                gChatTypingText.clear();  // Cancel: forget what was written
+                gChatTyping = false;
+                gLogging << "[CHAT] Typing closed" << CLogFile::endl;
+            }
+            else if (k == SDLK_BACKSPACE && !gChatTypingText.empty())
+            {
+                gChatTypingText.pop_back();  // Erase the last letter
+            }
+        }
+        return false;
+    }
+
+    // Paso 181c: the "Free cam" key (spectators); read here so the network block does not hide it
+    if (keydown && !Chat_IsTyping() && Event.key.repeat == 0 &&
+        mInputCommands[0][IC_FREECAM].keysym != SDLK_UNKNOWN &&
+        Event.key.keysym.sym == mInputCommands[0][IC_FREECAM].keysym)
+        gFreeCamPressed = true;
+     // Paso 182b: the "Join/Watch" key
+    if (keydown && !Chat_IsTyping() && Event.key.repeat == 0 &&
+        !SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_F10] &&   // Paso K4-58a2: F10+J is a cheat, not Join/Watch
+        mInputCommands[0][IC_JOINWATCH].keysym != SDLK_UNKNOWN &&
+        Event.key.keysym.sym == mInputCommands[0][IC_JOINWATCH].keysym)
+        gJoinWatchPressed = true;
+    // Paso TAB3b: the scoreboard key, on while pressed and off when released
+    if (!Chat_IsTyping() &&
+        mInputCommands[0][IC_SCOREBOARD].keysym != SDLK_UNKNOWN &&
+        Event.key.keysym.sym == mInputCommands[0][IC_SCOREBOARD].keysym)
+        gScoreboardHeld = keydown;
+    // Paso 205: T opens the chat line, only in an online game    
+    const SDL_Keycode chatKey = mInputCommands[0][IC_CHAT].keysym;      // Paso 217
+    const SDL_Keycode teamKey = mInputCommands[0][IC_TEAMCHAT].keysym;  // Paso 218
+    const SDL_Keycode pressed = Event.key.keysym.sym;
+    if (keydown && pressed != SDLK_UNKNOWN && (pressed == chatKey || pressed == teamKey) && Event.key.repeat == 0
+        && NetTest_GetPlayerPing(0) >= 0
+        && !SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_C]   // Paso K4-43c2: C held = the C+T+SPACE cheat, not the chat
+        && SDL_GetTicks() - gChatGameSeenAt < 200)  // Paso 207: only while playing, never in a menu
+    {
+        gChatTyping = true;
+        gChatTypingText.clear();   // Paso 206: start with an empty line
+        gScoreboardHeld = false;   // Paso TAB3b: close the scoreboard while typing
+        gChatSkipNextT = true;     // Paso 206: the T we just pressed is not part of the text
+        gChatOpenKey = pressed;    // Paso 217-218
+        gChatTeamMode = (pressed == teamKey && pressed != chatKey && (gTeams || NetTest_IsSpectator()));  // Paso 218 + 196
+        SDL_StartTextInput();      // Paso 206: make sure Windows sends us the letters
+        // Release every local key so our Keen stops (remote players are not touched)
+        for (int p = 0; p < NUM_INPUTS; p++)
+        {
+            if (p < 8 && gRemoteControlled[p])
+                continue;
+            for (int c = 0; c < MAX_COMMANDS; c++)
+                mInputCommands[p][c].active = mInputCommands[p][c].firsttimeactive = false;
+        }
+        gLogging << "[CHAT] Typing opened" << CLogFile::endl;
+        return false;
+    }
 
     // Input for player commands
     int playerIdx = -1;
@@ -1795,7 +2020,10 @@ bool CInput::getHoldedCommand(int command)
 {
     bool retval = false;
     for( int player=0; player<NUM_INPUTS ; player++ )
+    {
+        if (player >= 1 && gRemoteControlled[player]) continue;   // Paso K4-38d: network players do not drive menus
         retval |= getHoldedCommand(player, command);
+    }
     return retval;
 }
 
@@ -1875,6 +2103,7 @@ bool CInput::getPressedCommand(int command)
     bool retval = false;
     for(int player=0; player<NUM_INPUTS ; player++ )
     {
+        if (player >= 1 && gRemoteControlled[player]) continue;   // Paso K4-38d: network players do not drive menus
         retval |= getPressedCommand(player, command);
     }
     return retval;
@@ -1897,7 +2126,10 @@ bool CInput::getPulsedCommand(int command, int msec)
 {
     bool retval = false;
     for(int player=0; player<NUM_INPUTS ; player++ )
+    {
+        if (player >= 1 && gRemoteControlled[player]) continue;   // Paso K4-38d: network players do not drive menus
         retval |= getPulsedCommand(player, command, msec);
+    }
     return retval;
 }
 
@@ -1949,7 +2181,10 @@ bool CInput::getPressedAnyCommand()
 {
     bool retval = false;
     for(int player=0 ; player<NUM_INPUTS ; player++)
+    {
+        if (player >= 1 && gRemoteControlled[player]) continue;   // Paso K4-38d: network players do not drive menus
         retval |= getPressedAnyCommand(player);
+    }
     return retval;
 }
 
@@ -1958,6 +2193,7 @@ bool CInput::getPressedAnyCommand(int player)
     for(int i=0 ; i<MAX_COMMANDS ; i++)
         if(getPressedCommand(player,i))
             return true;
+        
 
     return false;
 }

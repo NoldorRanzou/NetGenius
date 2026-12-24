@@ -24,6 +24,34 @@
 #include "SelectionMenu.h"
 #include "CHelpMenu.h"
 
+// Lets other files (like NetTest.cpp) read this player's name
+std::string GetMyPlayerName()
+{
+    return gPlayerName;
+}
+
+// Paso 503a: "-name" launch argument: the name only for this time (playername.txt stays the same).
+// Same cleaning as PLAYER SETUP: only A-Z and 0-9, max 12. Small letters become capitals.
+void SetMyPlayerNameFromLaunch(const std::string& raw)
+{
+    std::string name;
+    for (char c : raw)
+    {
+        if (c >= 'a' && c <= 'z')
+            c = char(c - 'a' + 'A');
+        const bool okChar = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if (okChar && name.size() < 12)
+            name.push_back(c);
+    }
+    if (!name.empty())  // Nothing valid: keep the saved name
+        gPlayerName = name;
+}
+
+// Lives in NetTest.cpp: 2 = we are a client connected to a host
+int NetTest_GetClientStatus();
+void NetTest_StopClient();   // Paso K4-53b: lives in NetTest.cpp
+extern bool DEATHMATCH;  // Lives in CPlayGameLevel.cpp: current game mode
+
 void MainMenu::createGameMenu( const bool openedGamePlay, 
                                const Style style,
                                const bool singlePlayer,
@@ -42,10 +70,18 @@ void MainMenu::createGameMenu( const bool openedGamePlay,
     {
         button = new GameButton( "New Game",
                  new OpenMenuEvent(
-                     new CPlayersSelection<NewGamePlayersEvent>(true, style) ), style );
+                    new CGameModeSelection(style) ), style );
     }
 
 	mpMenuDialog->add( button );
+    
+    // Online client: only the host can start a new game
+    const bool isOnlineClient = (NetTest_GetClientStatus() == 2);
+    if (isOnlineClient)
+        button->enable(false);
+        
+    // Deathmatch running: saving or loading makes no sense
+    const bool inDeathmatch = openedGamePlay && DEATHMATCH;
 
 	// TODO: Some items are still disabled, because those are not yet implemented in Galaxy
 
@@ -53,17 +89,24 @@ void MainMenu::createGameMenu( const bool openedGamePlay,
             mpMenuDialog->add( new GameButton( "Load",
                                                new OpenMenuEvent( new CLoadMenu(style) ),
                                                style ) );
-    loadButton->enable(true);
+    loadButton->enable(!isOnlineClient && !inDeathmatch);
 
     auto saveButton =
             mpMenuDialog->add( new GameButton( "Save",
                                                new OpenMenuEvent( new CSaveMenu(style) ),
                                                style ) );
-    saveButton->enable(openedGamePlay);
+    saveButton->enable(openedGamePlay && !isOnlineClient && !inDeathmatch);
 
     mpMenuDialog->add(new GameButton( "Configure",
                                              new OpenMenuEvent( new SettingsMenu(style, engineName) ),
                                              style) );
+                                             
+    mpMenuDialog->add(new GameButton( "Player Setup",
+                                      new OpenMenuEvent( new CPlayerSetupMenu(style) ),
+                                      style) );
+    mpMenuDialog->add(new GameButton( "Team",  // Paso 301: the team menu shows the current one
+                                      new OpenMenuEvent( new CTeamSelection(style) ),
+                                      style) );  // Paso 143                                 
 
     if(style == Style::VORTICON || style == Style::NONE)
     {
@@ -101,6 +144,19 @@ void MainMenu::createGameMenu( const bool openedGamePlay,
         mpMenuDialog->add(new GameButton( "Info",
                                           new OpenMenuEvent( new CHelpMenu(style) ),
                                           style) );        
+    }
+    // Paso K4-53b + K4-54b: connected client: leave the server at any moment
+    if (isOnlineClient)
+    {
+        mpMenuDialog->add(new GameButton( "Disconnect",
+            [openedGamePlay]()
+            {
+                NetTest_StopClient();
+                gEventManager.add( new CloseAllMenusEvent() );
+                if (!openedGamePlay)   // inside a game, the engine leaves the level and opens the menu
+                    gEventManager.add( new OpenMainMenuEvent() );
+            },
+            style ) );
     }
 
     mpMenuDialog->add(new GameButton( "Quit",

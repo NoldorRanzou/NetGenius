@@ -3,6 +3,9 @@
 #include "../../common/ai/CPlayerBase.h"
 #include "../../common/ai/CPlayerWM.h"
 
+void NetWM_SetCarried(int idx, int how);   // Paso K6-1: lives in CMapPlayGalaxy.cpp
+extern int gWMCarried[8];
+
 /*
 $1C70W  #Keen hang from satelite
 $1C8EW  #Sateleite
@@ -75,6 +78,7 @@ void CSatelite::processFlying()
 		mpCarriedPlayer->solid = true;
 		mpCarriedPlayer->moveToForce(newPlayerPos);		
 		mpCarriedPlayer->setMounted(false);
+		NetWM_SetCarried(mpCarriedPlayer->getPlayerIdx(), 0);   // Paso K6-1
 		mpCarriedPlayer = nullptr;
 	    }
 	}
@@ -128,12 +132,15 @@ void CSatelite::getTouchedBy(CSpriteObject& theObject)
 {
 	if( CPlayerWM *player = dynamic_cast<CPlayerWM*>(&theObject) )
 	{
-	    if(mpCarriedPlayer == nullptr)
+	    // Paso K6-1: not somebody who flies in the rocket
+	    const int idx = player->getPlayerIdx();
+	    if(mpCarriedPlayer == nullptr && (idx < 0 || idx >= 8 || gWMCarried[idx] == 0))
 	    {	    
 		if(mTilesUntilumount >= TILES_UNTIL_UNMOUNT)
 		{
 		    mpCarriedPlayer = player;
 		    mpCarriedPlayer->setMounted(true);
+		    NetWM_SetCarried(idx, 2);   // Paso K6-1: until he gets off, the server moves him
             playSound(GameSound::SATELITE_MOUNT);
 		    mpCarriedPlayer->solid = false;
 		    mTilesUntilumount = 0;

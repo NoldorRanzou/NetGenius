@@ -18,8 +18,14 @@ void GsArguments::passArgs(int argc, char *argv[])
         }
         else
         {
-            const std::string warning = "The argument \"" + arg + "\" wasn't recognized. Continuing without this parameter.\n";
-            gLogging << warning;
+            // Paso 115f: our options (-server, -dedicated, -maxspec 4...) are read elsewhere: no warning
+            const bool ourOption = (!arg.empty() && arg[0] == '-');
+            const bool ourValue  = (i > 1 && argv[i-1][0] == '-');  // The value after one of our options
+            if (!ourOption && !ourValue)
+            {
+                const std::string warning = "The argument \"" + arg + "\" wasn't recognized. Continuing without this parameter.\n";
+                gLogging << warning;
+            }
         }
     }
 }
