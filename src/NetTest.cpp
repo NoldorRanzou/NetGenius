@@ -2242,13 +2242,6 @@ static void NetTest_FinishDownload()
     gGetData.clear();
 }
 
-// Paso 125d (TEST): "-fakemissing 5" = pretend we don't have level 5 (0 = off)
-static int gFakeMissingLevel = 0;
-void NetTest_SetFakeMissing(int level)
-{
-    gFakeMissingLevel = level;
-}
-
 // Paso 125a: Client: compares the server's list with our own level files
 static void NetTest_CompareFileList()
 {
@@ -2265,8 +2258,7 @@ static void NetTest_CompareFileList()
         if (cached)
             continue;  // Paso 402c: we downloaded this exact version before
         std::string mine;   // Paso K4-72a: works for Keen 4 too
-        if (level != gFakeMissingLevel  // Paso 125d (TEST)
-            && NetTest_LevelData(level, mine) && mine.size() == gSrvFileSize[i]
+        if (NetTest_LevelData(level, mine) && mine.size() == gSrvFileSize[i]
             && NetCrc_FromBytes((const unsigned char*)mine.data(), mine.size()) == gSrvFileCrc[i])
             continue;  // Same file as the server: nothing to do
         gNeedLevel[gNeedCount++] = (uint8_t)level;
@@ -2381,13 +2373,6 @@ static void NetTest_SendFolderChunks()
 static int gFolderState = 0;  // 0 = nothing, 1 = list asked, 2 = downloading, 3 = done, 4 = failed
 static std::string gFolderTarget;               // Folder name we save into, like "keen1dm2"
 static std::vector<NetFolderFile> gFolderList;  // The server's files (from its 'a' list)
-static bool gGetFolderTest = false;             // Paso 410c (TEST): "-getfolder" = download into "<folder>_net"
-
-void NetTest_SetGetFolderTest(bool on)
-{
-    gGetFolderTest = on;
-    NetTest_ClientLog(on ? "TEST -getfolder is ON" : "TEST -getfolder is OFF");  // Paso 410e
-}
 
 // Paso 410a: Client: asks the server for the list of its folder. folder = name we will save it under
 static void NetTest_StartFolderDownload(const std::string& folder)
@@ -2525,7 +2510,6 @@ static void NetTest_FinishFolderFile()
     gFolderGetData.clear();
 }
 // Paso 412a: the game selector asks to download the server's folder.
-// With the test option "-getfolder" it is saved as "<folder>_net", so it never touches the real one.
 void NetTest_DownloadServerFolder()
 {
     if (gFolderState == 1 || gFolderState == 2)
@@ -2533,7 +2517,7 @@ void NetTest_DownloadServerFolder()
     gFolderNext = 0;
     gFolderGetIdx = -1;
     gFolderGetData.clear();
-    gFolderTarget = gServerGameFolder + (gGetFolderTest ? "_net" : "");
+    gFolderTarget = gServerGameFolder;
     std::error_code ec;
     if (std::filesystem::exists(std::filesystem::u8path(NetTest_FolderPath(false)), ec))
     {
@@ -2561,12 +2545,6 @@ int NetTest_GetFolderState()
 std::string NetTest_GetFolderTarget()
 {
     return gFolderTarget;
-}
-
-// Paso 412a: for the game selector: true with the test option "-getfolder"
-bool NetTest_IsGetFolderTest()
-{
-    return gGetFolderTest;
 }
 
 // Paso 412a: for the game selector: text like "DOWNLOADING KEEN1DM2 45%"
@@ -4825,11 +4803,6 @@ static void NetTest_ConsoleCommand(const std::string& line)
             NetTest_ConsolePrint("Saved. It is used from the next map.");
         }
         NetTest_ConsoleCommand("CONFIG");  // Show all the settings
-    }
-        else if (cmd == "FREEZE")  // Paso 117c (TEST): freeze the server on purpose for 70 seconds
-    {
-        NetTest_ConsolePrint("Freezing for 70 seconds... the watchdog should close it after 60");
-        SDL_Delay(70000);
     }
         else if (cmd == "SHOW" || cmd == "HIDE")  // Paso 122a
     {

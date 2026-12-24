@@ -64,7 +64,6 @@ void NetTest_DownloadServerFolder();     // Paso 412b: lives in NetTest.cpp
 int NetTest_GetFolderState();            // Paso 412b
 std::string NetTest_GetFolderTarget();   // Paso 412b
 std::string NetTest_GetFolderText();     // Paso 412b
-bool NetTest_IsGetFolderTest();          // Paso 412b
 void NetTest_CancelFolderDownload();     // Paso 412e
 static bool sNetFolderWait = false;      // Paso 412b: true while the server's folder downloads
 
@@ -1106,9 +1105,8 @@ void GameLauncher::ponder(const float deltaT)
         int found = -1;
 
         // Paso 86: first look for the same folder name (keen1 and keen1dm are both episode 1)
-        // Paso 412b: with the test option "-getfolder" we act as if we did not have it
         const std::string serverFolder = NetTest_GetServerGameFolder();
-        for(int i = 0; i < int(mEntries.size()) && !serverFolder.empty() && !NetTest_IsGetFolderTest(); i++)
+        for(int i = 0; i < int(mEntries.size()) && !serverFolder.empty(); i++)
         {
             if(mEntries[i].episode == serverEp &&
                stringcaseequal(filterGameName(mEntries[i].path), serverFolder))

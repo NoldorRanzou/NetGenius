@@ -1982,16 +1982,6 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
         }
     }
 
-        // Test K4-22: how many tiles changed in this level (written only when the number changes)
-    {
-        static size_t lastTileCount = (size_t)-1;
-        if (mpMap->mNetTileChanges.size() != lastTileCount)
-        {
-            lastTileCount = mpMap->mNetTileChanges.size();
-            gLogging.textOut(FONTCOLORS::GREEN, "[NET] K4 tiles changed: " + std::to_string(lastTileCount) + "\n");
-        }
-    }
-
         // Paso K4-22c: Server: once per second, send every tile that changed in this level
     {
         static int tileFrames = 0;
@@ -2461,22 +2451,6 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                         player->exists = true;
                         player->dontdraw = false;
                         NetDM_StartShield(i);   // Paso K4-48d2
-                    }
-                }
-                // Test K4-14: write in the log what the server says about our Keen (max once per second)
-                {
-                    static Uint32 lastLog = 0;
-                    if (SDL_GetTicks() - lastLog > 1000)
-                    {
-                        lastLog = SDL_GetTicks();
-                        gLogging.textOut(FONTCOLORS::GREEN, "[NET] K4 test: my slot " + std::to_string(mySlot)
-                            + ", my index " + std::to_string(i)
-                            + ", server flags " + std::to_string(NetTest_GetPlayerFlags(i))
-                            + ", dying here " + std::to_string((int)player->mDying)
-                            + ", exists " + std::to_string((int)player->exists)
-                            + ", locked " + std::to_string((int)mpMap->locked())
-                            + ", msgbox " + std::to_string((int)mMsgBoxOpen)
-                            + ", status " + std::to_string((int)oneInvOpen) + "\n");
                     }
                 }
                 // Paso K4-14: only the server decides if an enemy killed us

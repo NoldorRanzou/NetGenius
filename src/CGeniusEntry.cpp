@@ -49,8 +49,6 @@ void NetTest_SetMaxSpectators(int n);  // Paso 187
 void NetTest_SetSpectate(bool on);  // Paso 172b
 void NetTest_SetSpecChat(int on);   // Paso 197
 void NetTest_SetDedicated(bool on); // Paso 111a
-void NetTest_SetFakeMissing(int level);  // Paso 125d (TEST)
-void NetTest_SetGetFolderTest(bool on);  // Paso 410d (TEST)
 void NetTest_AddArgSetting(const char* name, const char* value);  // Paso 501c
 void SetMyPlayerNameFromLaunch(const std::string& raw);  // Paso 503b: lives in MainMenu.cpp
 extern int gMyTeam;  // Paso 503b: lives in NetTest.cpp (0 = RED, 1 = BLUE)
@@ -226,11 +224,6 @@ int CommanderGenius_Run(int argc, char *argv[])
         {
             NetTest_SetSpecChat(std::atoi(argv[i + 1]));
         }
-        // Paso 125d (TEST): "-fakemissing 5" = pretend we don't have level 5
-        if(std::string(argv[i]) == "-fakemissing")
-        {
-            NetTest_SetFakeMissing(std::atoi(argv[i + 1]));
-        }
                 // Paso 501c: server.cfg settings as launch arguments ("-fraglimit 20 -items fast")
         {
             static const char* cfgNames[] = {"mode", "players", "game", "levels",
@@ -258,11 +251,6 @@ int CommanderGenius_Run(int argc, char *argv[])
         if(std::string(argv[i]) == "-spectate")
         {
             NetTest_SetSpectate(true);
-        }
-        // Paso 410d (TEST): "-getfolder" = download the server's folder into "<folder>_net"
-        if(std::string(argv[i]) == "-getfolder")
-        {
-            NetTest_SetGetFolderTest(true);
         }
     }
 
