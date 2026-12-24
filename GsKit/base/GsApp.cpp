@@ -33,6 +33,9 @@
 // Network update (defined in NetTest.cpp)
 void NetTest_Update();
 
+// Paso FPS1: draw only 35 frames per second, like NetKeen in DOS? (defined in CMapPlayGalaxy.cpp)
+bool K4_DrawClassicNow();
+
 // true while the player is writing text in a menu (used by Player Setup)
 bool gTypingText = false;
 
@@ -316,6 +319,7 @@ void GsApp::runMainCycleNonThreaded()
     float total_elapsed = 0.0f;
     float curr = 0.0f;
     int counter = 0;
+    int ticksNotDrawn = 0;   // Paso FPS1: logic steps since the last picture
 
 
     while(1)
@@ -360,6 +364,8 @@ void GsApp::runMainCycleNonThreaded()
         else
         {
             const float renderLatency = gTimer.RenderLatency();
+            const bool classicMotion = K4_DrawClassicNow();   // Paso FPS1
+            bool draw = !classicMotion;
 
             elapsed = curr - start;
 
@@ -380,18 +386,29 @@ void GsApp::runMainCycleNonThreaded()
                 ponder(logicLatency);
 
                 acc -= logicLatency;
+                ticksNotDrawn++;
 
                 if(mIgnoreLogicCounterOnce)
                 {
                     start = timerTicks();
+                    draw = true;
                     break;
                 }
             }
 
             mIgnoreLogicCounterOnce = false;
 
+            // Paso FPS1: the original draws one picture every 2 steps (70 / 2 = 35 per second).
+            // The game and the network still run all the steps: only the picture changes
+            if(ticksNotDrawn >= 2)
+                draw = true;
+
             // Now we render the whole GameControl Object to the blit surface
-            render();
+            if(draw)
+            {
+                ticksNotDrawn = 0;
+                render();
+            }
 
             elapsed = timerTicks() - start;
             total_elapsed += elapsed;
@@ -399,22 +416,40 @@ void GsApp::runMainCycleNonThreaded()
             if( mustShutdown() )
                 break;
 
-            // If renderLatency is zero or less, delays won't happens.
-            // This means the system renders as much as possible
-            // with violating the the LPS
-            auto fWaitTime = -elapsed;
-
-            if( renderLatency > 0.0f )
+            // Paso FPS1: wake up for the next logic step, not for the next picture
+            if(classicMotion)
             {
-                fWaitTime = renderLatency+fWaitTime;
+                const float untilNextStep = logicLatency - acc - elapsed;
+                if(untilNextStep > 0.0f)
+                {
+                    const auto waitTime = static_cast<Uint32>(untilNextStep) + 1;
+                    timerDelay( waitTime );
+                    total_elapsed += static_cast<float>(waitTime);
+                }
+
+                // Without a new picture, it does not count for the FPS display
+                if(!draw)
+                    continue;
             }
-
-            // wait time remaining in current loop
-            if( fWaitTime > 0.0f )
+            else
             {
-                const auto waitTime = static_cast<Uint32>(fWaitTime);
-                timerDelay( waitTime );
-                total_elapsed += static_cast<float>(waitTime);
+                // If renderLatency is zero or less, delays won't happens.
+                // This means the system renders as much as possible
+                // with violating the the LPS
+                auto fWaitTime = -elapsed;
+
+                if( renderLatency > 0.0f )
+                {
+                    fWaitTime = renderLatency+fWaitTime;
+                }
+
+                // wait time remaining in current loop
+                if( fWaitTime > 0.0f )
+                {
+                    const auto waitTime = static_cast<Uint32>(fWaitTime);
+                    timerDelay( waitTime );
+                    total_elapsed += static_cast<float>(waitTime);
+                }
             }
         }
 
