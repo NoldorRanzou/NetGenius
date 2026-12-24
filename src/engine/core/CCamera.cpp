@@ -411,6 +411,20 @@ bool CCamera::outOfSight()
     else if( playerDown < camY - cam_height )
         outofsight |= true;
 
+    // Paso DIE1: this camera does not move the screen (another player has it, or this Keen plays on another PC).
+    // While we can still see him on the screen he is not gone. Not forever: twice as far and he is gone anyway
+    if( outofsight && mCamlead != mp_AttachedObject->getPlayerIdx() )
+    {
+        const bool notFar = playerLeft <= camX + 2*cam_width && playerRight >= camX - 2*cam_width &&
+                            playerUp <= camY + 2*cam_height && playerDown >= camY - 2*cam_height;
+        const auto scroll = mpMap->getMainScrollCoords();
+        const int left = scroll.x<<STC;
+        const int top = scroll.y<<STC;
+        if( notFar && playerRight >= left && playerLeft <= left + 2*cam_width &&
+                    playerDown >= top && playerUp <= top + 2*cam_height )
+            return false;
+    }
+
     return outofsight;
 }
 

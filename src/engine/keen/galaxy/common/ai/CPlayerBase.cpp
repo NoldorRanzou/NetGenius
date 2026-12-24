@@ -1070,6 +1070,11 @@ void CPlayerBase::kill(const bool force,
                      + (force ? " forced" : "") + (mDying ? " already dying" : "") + "\n");
     const auto firstTime = !mDying;
 
+    // Paso DIE1: the camera of a player who does not have the screen stays where he appeared. Far from there the game
+    // thought that he was already out of sight, and he vanished without falling. Now it waits where he died
+    if(firstTime && mPlayerIdx != CCamera::getLead())
+        m_camera.moveToForce(getPosition());
+
     mDying = true;
     if(getActionStatus(A_KEEN_DIE))
     {
