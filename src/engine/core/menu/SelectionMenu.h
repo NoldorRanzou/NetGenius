@@ -334,6 +334,9 @@ private:
 
 int NetKeen_GetMySkin();                  // Paso K4-66b: lives in CEGAGraphicsGalaxy.cpp
 void NetKeen_SetMySkin(const int skin);   // Paso K4-66b: lives in CEGAGraphicsGalaxy.cpp
+int NetKeen_GetLocalSkin(const int player);                    // Paso SKN2: lives in CEGAGraphicsGalaxy.cpp
+void NetKeen_SetLocalSkin(const int player, const int skin);   // Paso SKN2: lives in CEGAGraphicsGalaxy.cpp
+bool NetTest_IsOffline();                                      // Paso SKN2: lives in NetTest.cpp
 
 bool K4_GetShowNames();                   // Paso K4-75a: lives in CMapPlayGalaxy.cpp
 void K4_SetShowNames(const bool show);    // Paso K4-75a: lives in CMapPlayGalaxy.cpp
@@ -370,6 +373,46 @@ public:
 
         InputText::processRender(RectDispCoordFloat);
     }
+};
+
+// Paso SKN2: LOCAL SKINS: the characters of the players 2 to 8 when everybody plays on this computer
+class CLocalSkinsMenu : public GameMenu
+{
+public:
+    CLocalSkinsMenu(const Style style) :
+        GameMenu( GsRect<float>(0.25f, 0.3f, 0.5f, 0.35f), style )
+    {
+        const auto &names = SkinNames();
+        for(int player = 1 ; player < 8 ; player++)
+        {
+            auto pSkin = mpMenuDialog->add( new ComboSelection(
+                                                "PLAYER " + std::to_string(player + 1),
+                                                std::list<std::string>(names.begin(), names.end()),
+                                                style ) );
+            pSkin->setSelection( names[NetKeen_GetLocalSkin(player)] );
+            mSkins.push_back(pSkin);
+        }
+
+        mpMenuDialog->fit();
+        mpMenuDialog->setSelection(0);
+    }
+
+    // Every frame: use the characters shown in the menu (does nothing if they are the same)
+    void ponder(const float deltaT) override
+    {
+        GameMenu::ponder(deltaT);
+
+        const auto &names = SkinNames();
+        for(size_t i = 0 ; i < mSkins.size() ; i++)
+        {
+            const auto it = std::find(names.begin(), names.end(), mSkins[i]->getSelection());
+            if(it != names.end())
+                NetKeen_SetLocalSkin( int(i) + 1, int(it - names.begin()) );
+        }
+    }
+
+private:
+    std::vector< std::shared_ptr<ComboSelection> > mSkins;   // the first one is player 2
 };
 
 // PLAYER SETUP: here the player writes their name (step 61a)
@@ -409,7 +452,7 @@ public:
                                             "SKIN",
                                             std::list<std::string>(names.begin(), names.end()),
                                             style ) );
-            mpSkin->setRect( GsRect<float>(0.1f, 0.62f, 0.8f, 0.15f) );   // Paso K4-75a: a bit higher, NAMES goes below
+            mpSkin->setRect( GsRect<float>(0.1f, 0.58f, 0.8f, 0.13f) );   // Paso K4-75a: a bit higher, NAMES goes below
             mpSkin->setSelection( names[NetKeen_GetMySkin()] );
         }
 
@@ -417,8 +460,15 @@ public:
         if(gBehaviorEngine.getEpisode() >= 4 && gBehaviorEngine.getEpisode() <= 6)
         {
             mpNames = mpMenuDialog->add( new ComboSelection( "NAMES", {"ON", "OFF"}, style ) );
-            mpNames->setRect( GsRect<float>(0.1f, 0.77f, 0.8f, 0.15f) );
+            mpNames->setRect( GsRect<float>(0.1f, 0.71f, 0.8f, 0.13f) );
             mpNames->setSelection( K4_GetShowNames() ? "ON" : "OFF" );
+
+            // Paso SKN2: characters of the players 2 to 8 of this computer (online each one chooses its own)
+            auto pLocal = mpMenuDialog->add( new GameButton( "LOCAL SKINS",
+                [style]() { gEventManager.add( new OpenMenuEvent( new CLocalSkinsMenu(style) ) ); },
+                style ) );
+            pLocal->setRect( GsRect<float>(0.1f, 0.84f, 0.8f, 0.13f) );
+            pLocal->enable( NetTest_IsOffline() );
         }
 
         mpMenuDialog->setSelection(0);

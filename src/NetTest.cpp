@@ -216,6 +216,7 @@ extern int gK4Skin[8];             // Paso K4-66c: character of each player (0-1
 extern const int gK4SkinCount;     // Paso K4-75d: how many characters there are; lives in CEGAGraphicsGalaxy.cpp
 int NetKeen_GetMySkin();           // Paso K4-66c: lives in CEGAGraphicsGalaxy.cpp
 void NetKeen_UpdateSkins();        // Paso K4-66c: lives in CEGAGraphicsGalaxy.cpp
+int NetKeen_GetLocalSkin(const int player);   // Paso SKN2: lives in CEGAGraphicsGalaxy.cpp
 
 // Paso K4-66c: Client: the message that says who I am: 'N', name, "|", character, "|", team
 static std::string NetTest_NameMessage()
@@ -4958,6 +4959,12 @@ static int SDLCALL NetTest_WatchdogThread(void*)
     return 0;
 }
 
+// Paso SKN2: true = no network: everybody plays on this computer
+bool NetTest_IsOffline()
+{
+    return gServer == nullptr && gClient == nullptr;
+}
+
 // Call this every frame: checks both server and client.
 void NetTest_Update()
 {
@@ -4988,9 +4995,13 @@ void NetTest_Update()
     NetTest_ReadConsole();  // Paso 119b
 
     // Paso K4-66c: not online any more: forget the characters of the others
-    if (gServer == nullptr && gClient == nullptr)
+    // Paso SKN2: everybody on this computer: players 2 to 8 have the characters of LOCAL SKINS
+    static bool sWasOffline = false;
+    const bool offline = NetTest_IsOffline();
+    if (offline || sWasOffline)   // when we go online, everybody starts again as the normal Keen
         for (int i = 1; i < 8; i++)
-            gK4Skin[i] = 0;
+            gK4Skin[i] = offline ? NetKeen_GetLocalSkin(i) : 0;
+    sWasOffline = offline;
     NetKeen_UpdateSkins();   // repaints only the Keens whose character changed
 }
 
