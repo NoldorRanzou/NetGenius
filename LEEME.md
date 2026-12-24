@@ -39,6 +39,8 @@ Keen Dreams no tiene multijugador.
 
 **Para jugar por internet, quien crea la partida debe abrir el puerto UDP 7777** en su router y permitir NetGenius en el firewall de Windows. Quienes solo entran no tienen que abrir nada.
 
+**Con un lanzador:** [NukemNet](https://nukemnet.com/downloads) te da un chat y una lista de salas, y abre el juego a todos. Mira [Jugar NetGenius con NukemNet](NUKEMNET_ES.md). También lo recomendamos para otros juegos retro.
+
 ## Teclas iniciales
 
 | Acción | Tecla |
