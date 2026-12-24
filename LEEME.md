@@ -1,0 +1,120 @@
+# NetGenius
+
+**Multijugador online para Commander Keen 1 a 6.** NetGenius es una versión modificada de [Commander Genius](https://gitlab.com/Dringgstein/Commander-Genius) 3.6.4 que agrega juego en red, Deathmatch y armas al estilo de NetKeen.
+
+*[Read in English](README.md)*
+
+## Qué puedes hacer
+
+- **Deathmatch** de hasta 8 jugadores, todos contra todos o Rojo contra Azul, con 100 de salud, bombas, disparo rápido y triple, daño doble y escudos.
+- **CO-OP** de hasta 4 jugadores en los episodios originales.
+- **Mirar**: hasta 4 personas más pueden ver la partida y esperar su turno.
+- **Chat, tabla de puntajes, nombres, personajes y votaciones** (mapa, siguiente mapa, límites, expulsar).
+- **Servidor dedicado** con ciclo de mapas, consola, bloqueos y reinicio automático.
+
+Keen Dreams no tiene multijugador.
+
+## Qué necesitas
+
+1. Windows 10 u 11 de 64 bits.
+2. Los archivos del juego. **NetGenius no incluye ningún Commander Keen.**
+   - Keen 1 y Keen 4 tienen versiones shareware gratuitas.
+   - Keen 2, 3, 5 y 6 son comerciales: necesitas tu propia copia.
+
+## Instalar
+
+1. Descarga el zip de NetGenius desde la página **Releases** y extrae todo en una carpeta. No saques `NetGenius.exe` de ahí.
+2. Abre `NetGenius.exe` una vez y ciérralo. Eso crea `Documentos\NetGenius`.
+3. Pon cada juego en su propia carpeta dentro de `Documentos\NetGenius\games`, por ejemplo `Documentos\NetGenius\games\keen1` y `Documentos\NetGenius\games\keen4`.
+4. Abre NetGenius otra vez. Tus juegos aparecen en la lista.
+
+## Jugar online
+
+**Entrar a una partida:** abre `connect.bat`, escribe la dirección IP del servidor y pulsa Enter. Si tienes el mismo juego que el servidor, se abre solo. Usa `spectate.bat` para entrar solo a mirar.
+
+**Crear una partida y jugar:** abre `host.bat`, elige un juego de la lista, elige **New Game**, la cantidad de jugadores y luego **CO-OP** o **DEATHMATCH**. Dales tu dirección IP a los demás.
+
+**Servidor dedicado:** edita `server.cfg` (viene preparado para Deathmatch con una carpeta de juego llamada `keen1`) y luego abre `startserver.bat`. Escribe `HELP` en la consola para ver todos los comandos y `QUIT` para cerrarlo.
+
+**Para jugar por internet, quien crea la partida debe abrir el puerto UDP 7777** en su router y permitir NetGenius en el firewall de Windows. Quienes solo entran no tienen que abrir nada.
+
+## Teclas iniciales
+
+| Acción | Tecla |
+| --- | --- |
+| Moverse | Flechas |
+| Saltar | Ctrl izquierdo |
+| Pogo | Alt izquierdo |
+| Disparar | Espacio |
+| Lanzar bomba (Deathmatch) | B |
+| Chat / chat de equipo | T / Y |
+| Tabla de puntajes | Tab |
+| Entrar a jugar o mirar | J |
+| Cámara libre (espectadores) | F |
+| Menú | Esc |
+
+Se cambian en **Configure**, en el menú principal. El nombre y el personaje están en **Player Setup**.
+
+## Opciones del servidor
+
+Van en `server.cfg`, una por línea. Casi todas sirven también al abrir el programa, con un guion delante, por ejemplo `NetGenius.exe -server -game keen4 -mode dm -fraglimit 20`.
+
+| Opción | Valores | Qué hace |
+| --- | --- | --- |
+| `port` | 7777 | Puerto UDP |
+| `mode` | `dm`, `coop` | Deathmatch o CO-OP |
+| `game` | nombre de carpeta | Carpeta dentro de `Documentos\NetGenius\games` |
+| `levels` | `1 2 3` | Primer nivel y ciclo de mapas (con comas al abrir el programa: `-levels 1,2,3`) |
+| `players` | hasta 8 (`dm`) o 4 (`coop`) | Cupos |
+| `fraglimit` | 0 a 100 | Muertes para ganar, 0 = sin límite |
+| `timelimit` | 0 a 60 | Minutos por ronda, 0 = sin límite |
+| `monsters` | 0, 1 | Monstruos en Deathmatch |
+| `suicide` | 0, 1 | Morir solo resta un punto |
+| `items` | `fast`, `normal`, `off` | Reaparición de objetos |
+| `ammo` | 5, 10, 99 | Munición inicial |
+| `shield` | 0, 2, 3, 5 | Segundos de protección al reaparecer |
+| `lives` | 0, 1, 3, 5, 9 | Vidas en Deathmatch, 0 = infinitas |
+| `teams` | 0, 1 | Rojo contra Azul |
+| `cooplives` | 1, 2, 3, 4, 5, 9 | Vidas en CO-OP |
+| `cheats` | 0, 1 | Permitir trucos en CO-OP |
+| `maxping` | milisegundos | Expulsa a quien supere ese ping, 0 = sin límite |
+| `maxspec` | 0 a 4 | Espectadores permitidos |
+| `specchat` | 0, 1 | 0 = los espectadores solo hablan entre ellos |
+| `votes` | 0, 1 | Los jugadores pueden votar con `!vote` |
+
+En el chat, `!help` muestra las votaciones disponibles.
+
+## Preguntas frecuentes
+
+**Mi juego no aparece en la lista.**
+Revisa que sus archivos estén directamente en `Documentos\NetGenius\games\<nombre>` y no en otra carpeta dentro de esa.
+
+**No se conecta al servidor.**
+Revisa la dirección IP y que quien creó la partida haya abierto el puerto 7777 **UDP** (no TCP) y permitido NetGenius en el firewall. Si todos están en la misma casa, usen la IP local, que suele empezar con `192.168.`.
+
+**"REJECTED BY SERVER".**
+El mensaje dice el motivo. Lo normal es que el servidor esté lleno o que tu versión de NetGenius o del juego sea distinta. Todos deberían usar la misma versión de NetGenius y del juego (en Keen 3, la 1.31).
+
+**¿El servidor me envía el juego si no lo tengo?**
+Solo las carpetas de Keen 1 y Keen 4. Keen 2, 3, 5 y 6 son comerciales y nunca se envían.
+
+**¿Por qué no puedo elegir CO-OP en un pack de NetKeen?**
+Esos mapas se hicieron solo para Deathmatch.
+
+**¿Hay lag?**
+Tu Keen responde de inmediato, pero un ping alto igual afecta los combates. Lo que más ayuda es un servidor cercano a todos.
+
+**El servidor se cerró o algo se ve mal. ¿Qué envío?**
+Cierra primero el servidor y después los demás juegos. Cuenta el juego, el mapa y qué hacías, y adjunta una captura y el archivo `Documentos\NetGenius\NGLog.html`. Revisa antes ese archivo, porque puede contener nombres de carpetas de tu PC.
+
+**Windows dice que no reconoce el programa.**
+NetGenius no tiene firma digital de pago, así que SmartScreen puede avisar. Usa solo copias descargadas de este repositorio.
+
+## Créditos y licencia
+
+- NetGenius, por **Noldor Ranzou**.
+- Basado en [Commander Genius](https://gitlab.com/Dringgstein/Commander-Genius), de Gerstrong y el equipo de Commander Genius.
+- Armas, personajes y mapas inspirados o adaptados de [NetKeen](https://keenwiki.shikadi.net/wiki/NetKeen), de Lemm y los autores de sus mapas.
+- Commander Keen fue creado por id Software. NetGenius es un proyecto de fans, no oficial y sin relación con los dueños de Commander Keen.
+
+El código se distribuye con la licencia GNU GPL versión 2, la misma de Commander Genius. Mira [COPYRIGHT](COPYRIGHT). Esa licencia cubre el código, no los juegos de Commander Keen ni sus gráficos, música y nombres.

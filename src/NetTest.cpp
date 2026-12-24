@@ -454,7 +454,7 @@ static void NetTest_LoadServerConfig()
                "# One setting per line: name value. Lines starting with # are notes.\n"
                "port 7777\n"
                "mode dm\n"
-               "game keen1dm\n"
+               "game keen1\n"
                "levels 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16\n"
                "players 8\n"
                "fraglimit 10\n"
