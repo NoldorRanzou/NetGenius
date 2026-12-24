@@ -23,6 +23,8 @@
 #include "SelectionMenu.h"
 #include "cheatsmenu.h"
 
+bool NetTest_IsOffline();   // Paso CTL1: lives in NetTest.cpp (true = no server and not connected)
+
 
 SettingsMenu::SettingsMenu(const Style &style, const std::string_view &engineName) :
 GameMenu( GsRect<float>(0.25f, 0.24f, 0.5f, 0.40f),
@@ -70,8 +72,15 @@ GameMenu( GsRect<float>(0.25f, 0.24f, 0.5f, 0.40f),
 #else
         mpMenuDialog->add(
                new GameButton( "Controls",
-                   new OpenMenuEvent(
-                       new CPlayersSelection<OpenControlMenuEvent>(false,style) ),
+                   [style]()
+                   {
+                       // Paso CTL1: online this PC always plays with the keys of player 1: open them right away
+                       if(!NetTest_IsOffline())
+                           gEventManager.add( new OpenMenuEvent( new CControlsettings(1, style) ) );
+                       else   // on one PC every player has its own keys: ask whose
+                           gEventManager.add( new OpenMenuEvent(
+                                   new CPlayersSelection<OpenControlMenuEvent>(false, style) ) );
+                   },
                                                  style ) );
 #endif
 
