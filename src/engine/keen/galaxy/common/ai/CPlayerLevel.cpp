@@ -145,6 +145,7 @@ constexpr int POGO_START_INERTIA = -125; // 48 In K5 Disassemble
 //const int POGO_START_INERTIA_VERT = -100;
 //const int POGO_START_INERTIA_MAX_VERT = -168;
 constexpr int POGO_START_INERTIA_IMPOSSIBLE_VERT = -180;
+constexpr int POGO_FIRST_PUSH = 6*48*2; // Paso POGO1: 6 * 48 in the original, whose blocks measure half of ours
 //const int POGO_INERTIA_HOR_MAX = 64;
 //const int POGO_INERTIA_HOR_REACTION = 2;
 
@@ -1311,11 +1312,18 @@ void CPlayerLevel::processPogoBounce()
     processPogoCommon();
 
     yinertia = evalVertPogoInertia();
-    //nextY = 6 * yinertia;
     mActionState.jumpTimer = 24;
 
     if( !getActionStatus(A_KEEN_POGO_START) )
+    {
+        // Paso POGO1: like the original (6 times its speed of 48), the first jump from the floor starts with one
+        // big push, a bit more than one block. Without it he could not reach a platform 7 blocks above him.
+        // The bounces that follow do not have it, and the impossible pogo is high enough already
+        if( blockedd && yinertia == POGO_START_INERTIA )
+            moveUp(POGO_FIRST_PUSH);
+
         setAction(A_KEEN_POGO_UP);
+    }
 }
 
 
