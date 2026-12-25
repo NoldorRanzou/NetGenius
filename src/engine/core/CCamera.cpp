@@ -132,28 +132,82 @@ void CCamera::setPosition(const GsVec2D<int>& newpos)
     reAdjust();
 }
 
+// Paso CAM5: the numbers of NetKeen (and Keen 4), for a screen of 200 lines, always for the feet of Keen
+static const int CAM_FEET_LINE = 140;     // standing: here
+static const int CAM_FEET_TOP = 32;       // in the air: never higher than this...
+static const int CAM_FEET_BOTTOM = 168;   // ...nor lower than this
+static const int CAM_LOOK_TOP = 33;       // looking up or down moves the line, but only between these two
+static const int CAM_LOOK_BOTTOM = 167;
+
+void CCamera::scrollHeight(const int amount, const int maxscrolly)
+{
+    for(int i=0 ; i<std::abs(amount) ; i++)
+    {
+        const int now = mpMap->getMainScrollCoords().y;
+        if(amount > 0 ? (now >= maxscrolly || !mpMap->scrollDown())
+                      : (now <= 32 || !mpMap->scrollUp()))
+            break;
+    }
+}
+
 void CCamera::settleHeight(const int maxscrolly)
 {
     const int height = gVideoDriver.getGameResolution().dim.y;
     const int feet = mp_AttachedObject->getYDownPos()>>STC;
 
-    // The original games keep the feet at line 140 of the 200 of the screen.
-    // Looking up or down moves that line, but Keen never leaves the screen
-    int line = (height*140)/200 - (mRelcam.y>>STC);
-    line = std::max((height*50)/200, std::min(line, (height*180)/200));
+    // Looking up or down moves the line, but Keen never leaves the screen
+    int line = (height*CAM_FEET_LINE)/200 - (mRelcam.y>>STC);
+    line = std::max((height*CAM_LOOK_TOP)/200, std::min(line, (height*CAM_LOOK_BOTTOM)/200));
+
+    // On a pole, a platform or a slope the view goes up and down together with him
+    if(mWasSettling && std::abs(feet-mLastFeet) < 16)
+        scrollHeight(feet-mLastFeet, maxscrolly);
+    mLastFeet = feet;
+    mWasSettling = true;
 
     const int dist = (feet-line) - mpMap->getMainScrollCoords().y;
-    int amount = std::min(1 + std::abs(dist)/6, 10);   // far away = faster, at the end it slows down
-    if(std::abs(dist) > (height*3)/4)
-        amount = std::abs(dist);   // the level just started or he travelled: go straight to him
-
-    for(int i=0 ; i<amount && i<std::abs(dist) ; i++)
+    if(dist == 0)
     {
-        const int now = mpMap->getMainScrollCoords().y;
-        if(dist > 0 ? (now >= maxscrolly || !mpMap->scrollDown())
-                    : (now <= 32 || !mpMap->scrollUp()))
-            break;
+        mSettleRest = 0;
+        return;
     }
+    if(std::abs(dist) > (height*3)/4)   // the level just started or he travelled: go straight to him
+    {
+        mSettleRest = 0;
+        scrollHeight(dist, maxscrolly);
+        return;
+    }
+
+    // An eighth of the way each frame, between half a pixel and 3 pixels: at the end it slows down
+    const int step = std::max(8, std::min(std::abs(dist)*2, 48));
+    mSettleRest += (dist > 0) ? step : -step;
+    const int pixels = mSettleRest/16;
+    mSettleRest -= pixels*16;
+    scrollHeight(pixels, maxscrolly);
+}
+
+void CCamera::followInAir(const int maxscrolly)
+{
+    if(mRelcam.y != 0)   // he is looking up or down: the view goes there also in the air
+    {
+        mWasSettling = false;
+        settleHeight(maxscrolly);
+        mWasSettling = false;
+        return;
+    }
+
+    mWasSettling = false;
+    mSettleRest = 0;
+
+    const int height = gVideoDriver.getGameResolution().dim.y;
+    const int feet = (mp_AttachedObject->getYDownPos()>>STC) - mpMap->getMainScrollCoords().y;
+    const int top = (height*CAM_FEET_TOP)/200;
+    const int bottom = (height*CAM_FEET_BOTTOM)/200;
+
+    if(feet < top)
+        scrollHeight(feet-top, maxscrolly);
+    else if(feet > bottom)
+        scrollHeight(feet-bottom, maxscrolly);
 }
 
 void CCamera::process()
@@ -328,6 +382,10 @@ void CCamera::process()
     if (mSettle)   // Paso CAM4: before, Keen could stay at the edge of the screen until he looked up or down
     {
         settleHeight(maxscrolly);
+    }
+    else if (mInAir)   // Paso CAM5
+    {
+        followInAir(maxscrolly);
     }
     else if (delta_y > down && scroll.y < maxscrolly)
     {

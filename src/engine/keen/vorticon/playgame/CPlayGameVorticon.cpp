@@ -605,7 +605,8 @@ bool CPlayGameVorticon::StatusScreenOpen()
 
 void CPlayGameVorticon::redrawMap()
 {
-    mMap->drawAll();
+    if(mMap && mMap->m_width > 0)   // Paso RES1: nothing is loaded at the very beginning
+        mMap->drawAll();
 }
 
 void CPlayGameVorticon::pumpEvent(const std::shared_ptr<CEvent> &evPtr)

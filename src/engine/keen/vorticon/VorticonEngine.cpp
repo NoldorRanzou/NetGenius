@@ -119,8 +119,18 @@ mEp(ep)
     gNetEngineRestarted = true;   // Paso K4-28o: join the server's game again
 }
 
+void VorticonEngine::onResolutionChanged()   // Paso RES1
+{
+    if( auto *playgame = dynamic_cast<CPlayGameVorticon*>(mpScene.get()))
+        playgame->redrawMap();
+    else if( auto *passive = dynamic_cast<vorticon::CPassiveVort*>(mpScene.get()))
+        passive->redrawMap();
+}
+
 void VorticonEngine::ponder(const float deltaT)
 {
+    watchResolution();   // Paso RES1
+
         // Paso 116s: dedicated server: nobody uses the menu there -> close any menu that opens by itself
     {
         if (NetTest_IsDedicated() && gMenuController.active())
@@ -765,18 +775,10 @@ void VorticonEngine::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
     if( std::dynamic_pointer_cast<const SetNativeResolutionEv>(evPtr) )
     {
         const auto &vidConfig = gVideoDriver.getVidConfig();
-        const GsRect<Uint16> gameRect = vidConfig.mGameRect;
+        const GsRect<Uint16> gameRect = fairResolution(vidConfig.mGameRect);   // Paso RES1
 
         gVideoDriver.setNativeResolution(gameRect, 2);
-
-        if( auto *playgame = dynamic_cast<CPlayGameVorticon*>(mpScene.get()))
-        {
-            playgame->redrawMap();
-        }
-        else if( auto *passive = dynamic_cast<vorticon::CPassiveVort*>(mpScene.get()))
-        {
-            passive->redrawMap();
-        }
+        onResolutionChanged();
     }
     else if( std::dynamic_pointer_cast<const FinishedLoadingResources>(evPtr) )
     {

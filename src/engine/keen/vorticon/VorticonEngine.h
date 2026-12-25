@@ -22,6 +22,8 @@ public:
 
     void ponder(const float deltaT);
 
+    void onResolutionChanged() override;   // Paso RES1
+
     void render();
 
     void openMainMenu();

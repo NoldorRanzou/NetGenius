@@ -3019,10 +3019,14 @@ void CPlayerLevel::process()
                 m_camera.mRelcam.y = std::max(0, std::min(y + relY, limitY)) - y;
         }
         // Paso CAM4: on the floor, on a platform, hanging or on a pole. In the air the view waits, like in the original
-        m_camera.mSettle = alive && !mDying && (blockedd || pSupportedbyobject || onPole() ||
+        // Paso CAM5: the first frame of a jump counts as air
+        const bool jumpsOff = (yinertia < 0 && !pSupportedbyobject);
+        m_camera.mSettle = alive && !mDying && ((blockedd && !jumpsOff) || pSupportedbyobject || onPole() ||
                                                 getActionNumber(A_KEEN_HANG));
+        m_camera.mInAir = alive && !m_camera.mSettle;   // Paso CAM5
         processCamera();
         m_camera.mSettle = false;
+        m_camera.mInAir = false;
         m_camera.mRelcam = normal;
     };
 

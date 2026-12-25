@@ -89,7 +89,8 @@ void CPassiveVort::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
 
 void CPassiveVort::redrawMap()
 {
-    mpMap->drawAll();
+    if(mpMap)   // Paso RES1: nothing is loaded at the very beginning
+        mpMap->drawAll();
 }
 
 void CPassiveVort::ponder(const float deltaT)
