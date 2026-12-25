@@ -27,6 +27,7 @@ size_t bulletActionMap[] =
     0x15A4  // k6demo
 };
 
+bool Opt_FriendlyFire();   // Paso FF1: lives in NetTest.cpp
 extern bool DEATHMATCH;   // Paso K4-48b: in Deathmatch shots always hit other Keens
 extern bool gTeams;                   // Paso K4-55a: the TEAMS option
 int NetTest_GetPlayerTeam(int slot);  // Paso K4-55a: lives in NetTest.cpp (0 = RED, 1 = BLUE)
@@ -83,9 +84,7 @@ void CBullet::getTouchedBy(CSpriteObject& theObject)
         }
 
         // Friendly fire?
-        const auto optFFire = gBehaviorEngine.mOptions[GameOption::ALLOWPKING];
-
-        if(!optFFire.value && !DEATHMATCH)   // Paso K4-48b: Deathmatch = always on
+        if(!DEATHMATCH && !Opt_FriendlyFire())   // Paso K4-48b: Deathmatch = always on
             return;
 
         // Paso K4-55a: TEAMS: a shot goes through our own team

@@ -115,6 +115,7 @@ static int gGameTimeLimit  = 0;
 static int gGamePlayers    = 0;
 static int gGameLevel      = 0;
 static int gGameDifficulty = -1;  // Step 98: host's difficulty (-1 = unknown)
+static int gServerFriendlyFire = -1;  // Paso FF1: Client: the server's Friendly Fire option (-1 = unknown)
 static uint8_t gActiveMask = 0xFF; // Client: connected players from the server (1 bit each)
 static Uint32 gConnectStart = 0;   // When the client started calling the server
 static bool gWasConnected = false; // True once the server answered
@@ -824,6 +825,7 @@ bool NetTest_Connect(const char* ip)
         return false;
     }
     gConnectStart = SDL_GetTicks();  // Start counting, to detect "cannot connect"
+    gServerFriendlyFire = -1;        // Paso FF1: another server, maybe another option
     gServerIp = ip;
     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Calling server...\n");
     return true;
@@ -3939,6 +3941,10 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                 }
                 gSpecListCount = count;
             }
+            else if (host == gClient && event.packet->dataLength == 2 && event.packet->data[0] == 'i')
+            {
+                gServerFriendlyFire = (event.packet->data[1] != 0) ? 1 : 0;   // Paso FF1
+            }
             else if (host == gClient && event.packet->dataLength == 3 && event.packet->data[0] == 'x')
             {
                 // Paso K4-43a + K4-44g: 'x', 1 = the server allows cheats, then the server's game number
@@ -5052,6 +5058,13 @@ bool Opt_ShowHUD()
 {
     return !NetTest_IsOffline() || gBehaviorEngine.mOptions[GameOption::HUD].value;
 }
+// Paso FF1: Friendly Fire (CO-OP): online the option of the server counts for everybody
+bool Opt_FriendlyFire()
+{
+    if (gClient != nullptr && gServerFriendlyFire >= 0)
+        return gServerFriendlyFire != 0;
+    return gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value;
+}
 // Paso OPT2: options that do nothing on this PC while it is online: not shown in the menu
 bool Opt_IsHiddenOnline(GameOption option)
 {
@@ -5611,6 +5624,10 @@ void NetTest_SendGameInfo(bool deathmatch, int fragLimit, int timeLimit,
                        (uint8_t)gBehaviorEngine.mDifficulty };  // Step 98: + difficulty
     ENetPacket* packet = enet_packet_create(buf, 8, ENET_PACKET_FLAG_RELIABLE);
     enet_host_broadcast(gServer, 0, packet);
+
+    // Paso FF1: our Friendly Fire option, so every PC draws the shots in the same way
+    const uint8_t ffMsg[2] = { 'i', (uint8_t)(gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value ? 1 : 0) };
+    enet_host_broadcast(gServer, 0, enet_packet_create(ffMsg, 2, ENET_PACKET_FLAG_RELIABLE));
 }
 
 // Step 98: Client: the host's difficulty (-1 = not received yet)
