@@ -109,6 +109,7 @@ void NetTest_SetLevelsDone(uint32_t mask);       // Paso K4-46a: lives in NetTes
 uint32_t NetTest_GetLevelsDone();                // Paso K4-46a: lives in NetTest.cpp
 void NetTest_RequestItemsCheat();                // Paso K4-44e: lives in NetTest.cpp
 bool NetTest_TakeItemsCheat(int p);              // Paso K4-44e: lives in NetTest.cpp
+bool Opt_ShowHUD();           // Paso OPT2: lives in NetTest.cpp
 bool NetTest_IsMatchOver();   // Paso K4-40b3: lives in NetTest.cpp
 bool NetTest_IsOnline();      // Paso HUD5: lives in NetTest.cpp (false = everybody plays on this PC)
 bool Input_TakePausePress();                     // Paso K4-39c: lives in CInput.cpp
@@ -2225,13 +2226,11 @@ void CPlayGameVorticon::drawAllElements()
         m_Player[i].drawStatusScreen();
     }
 
-    auto &options = gBehaviorEngine.mOptions;
-
     if(mpFinale) // Finale processing if it is opened
     {
         mpFinale->render();
     }
-    else if(options[GameOption::HUD].value ) // Draw the HUD (Paso 179b: also for spectators: TAB, chat, clock)
+    else if(Opt_ShowHUD()) // Draw the HUD (Paso 179b: also for spectators: TAB, chat, clock; Paso OPT2: online always)
     {
         for( auto &hud : mpHUDVec )
         {

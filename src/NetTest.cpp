@@ -5046,6 +5046,25 @@ bool Opt_MyStick(int p, int command, bool negative, int &value)
     return true;
 }
 
+// Paso OPT2: HUD Display (Configure > Options): online the HUD is always shown: without it there is
+// no health, ammo, chat, clock or scoreboard. Local game: whatever the player chose.
+bool Opt_ShowHUD()
+{
+    return !NetTest_IsOffline() || gBehaviorEngine.mOptions[GameOption::HUD].value;
+}
+// Paso OPT2: options that do nothing on this PC while it is online: not shown in the menu
+bool Opt_IsHiddenOnline(GameOption option)
+{
+    if (NetTest_IsOffline())
+        return false;
+    if (option == GameOption::HUD)
+        return true;    // always on, see Opt_ShowHUD
+    // These are rules of the game: only the server (or host) decides them
+    return gClient != nullptr &&
+           (option == GameOption::ALLOWPKING || option == GameOption::KEYSTACK ||
+            option == GameOption::LVLREPLAYABILITY);
+}
+
 // Paso PNG1: ---------- answer the network while the game draws or waits ----------
 // Before, ENet only worked once per frame, so every message waited up to 16 ms on each side (~20 ms more ping).
 // This helper runs ENet every millisecond, but ONLY between NetTest_SetIdle(true) and NetTest_SetIdle(false).

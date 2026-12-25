@@ -11,6 +11,7 @@
 #include "engine/core/menu/GameMenu.h"
 #include "widgets/Switch.h"
 #include <list>
+#include <set>
 
 #include "engine/core/CBehaviorEngine.h"
 
@@ -28,6 +29,7 @@ public:
 
 private:
     std::list<Switch*> mpOptionList;
+    std::set<GameOption> mHiddenOptions;   // Paso OPT2: options that this menu does not show
 };
 
 #endif /* COPTIONS_H_ */

@@ -135,6 +135,7 @@ void NetTest_SetKiller(int victim, int killer);   // Paso K4-57a: lives in NetTe
 extern bool gSuicidePenalty;                      // Paso K4-57a: the SUICIDE PENALTY option
 extern int gFrags[8];                             // Paso K4-57a: kills of each player
 #include "engine/keen/vorticon/ai/DMConfig.h"     // Paso K4-59a: Deathmatch values
+bool Opt_ShowHUD();                               // Paso OPT2: lives in NetTest.cpp
 extern int gHudHealth[8];                         // Paso K4-59a: lives in CHUD.cpp
 extern int gHudBombs[8];                          // Paso K4-60b2: lives in CHUD.cpp
 void K4Items_Clear();                             // Paso K4-57b: lives in CPlayerBase.cpp
@@ -2974,9 +2975,7 @@ void CMapPlayGalaxy::render()
         Font.setupColor(oldColor);
     }
 
-    const auto &optHUD = gBehaviorEngine.mOptions[GameOption::HUD];
-
-    if( optHUD.value )
+    if( Opt_ShowHUD() )   // Paso OPT2: online always
     {
         for(auto &inv : mInventoryVec)
         {

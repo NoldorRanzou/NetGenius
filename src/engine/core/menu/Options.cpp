@@ -12,22 +12,27 @@
 #include <string>
 #include <set>
 
-#if defined(EMBEDDED)
-const std::set<GameOption> filteredOptions = { GameOption::NOTYPING };
-#else
-static const std::set<GameOption> filteredOptions;
-#endif
+bool Opt_IsHiddenOnline(GameOption option);   // Paso OPT2: lives in NetTest.cpp
 
 COptions::COptions(const Style style) :
 GameMenu( GsRect<float>(0.1f, 0.14f, 0.8f,
                         gBehaviorEngine.mOptions.size()*0.07f),
                         style)
 {
+#if defined(EMBEDDED)
+    mHiddenOptions.insert(GameOption::NOTYPING);
+#endif
 
+    // Paso OPT2: decided once: the list must stay the same while the menu is open, even if the connection is lost
+    for( const auto &option :  gBehaviorEngine.mOptions )
+    {
+        if(Opt_IsHiddenOnline(option.first))
+            mHiddenOptions.insert(option.first);
+    }
 
     for( const auto &option :  gBehaviorEngine.mOptions )
 	{
-        if(filteredOptions.find(option.first) != filteredOptions.end())
+        if(mHiddenOptions.find(option.first) != mHiddenOptions.end())
             continue;
 
         mpOptionList.push_back( new Switch( option.second.menuname, style ) );
@@ -46,7 +51,7 @@ void COptions::refresh()
 
     for( const auto &option :  gBehaviorEngine.mOptions )
     {
-        if(filteredOptions.find(option.first) != filteredOptions.end())
+        if(mHiddenOptions.find(option.first) != mHiddenOptions.end())
             continue;
 
         (*it)->enable( option.second.value );
@@ -63,7 +68,7 @@ void COptions::ponder(const float )
 
     for( auto &option :  gBehaviorEngine.mOptions )
     {
-        if(filteredOptions.find(option.first) != filteredOptions.end())
+        if(mHiddenOptions.find(option.first) != mHiddenOptions.end())
             continue;
 
         option.second.value = (*it)->isEnabled();
