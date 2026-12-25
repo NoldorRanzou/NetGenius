@@ -38,6 +38,8 @@ extern int gHudBombs[8];              // Paso K4-60c1: bombs of each player; liv
 extern int gNetKeenSpriteBase;                   // lives in CEGAGraphicsGalaxy.cpp
 static const int THROW_FIRST_PICTURE = 7;        // NK_SPR_THROW in NetKeenGfx.h
 enum { THROW_NONE = 0, THROW_GROUND, THROW_AIR, THROW_AIR_DOWN, THROW_POLE, THROW_POLE_DOWN };
+bool NetDM_IsShielded(int idx);                  // lives in CMapPlayGalaxy.cpp
+int NetTest_GetPlayerFlags(int player);          // lives in NetTest.cpp
 static int  sThrowKind[8] = {0};                 // which animation is playing
 static int  sThrowTime[8] = {0};                 // frames since it started
 static bool sThrowDone[8] = {false};             // the bomb already left the hand
@@ -3153,7 +3155,12 @@ void CPlayerLevel::process()
             if (!held)
                 sLastX[me] = mPlaycontrol[PA_X];
 
-            if (pressed && sThrowKind[me] == THROW_NONE && !dontdraw && !mExitDoorTimer)
+            // Paso BMB2: "dontdraw" does not always mean that he is away: on a platform it is the platform that
+            // draws him, and with the shield he blinks. There he can throw
+            const bool blinks = NetDM_IsShielded(me) || (NetTest_GetPlayerFlags(me) & 4);
+            const bool away = dontdraw && pSupportedbyobject == nullptr && !blinks;
+
+            if (pressed && sThrowKind[me] == THROW_NONE && !away && !mExitDoorTimer)
             {
                 const bool onPole = isOneOfActionNumbers(A_KEEN_POLE, A_KEEN_RUN);
                 const bool inAir = isOneOfActionNumbers(A_KEEN_POGO_START, A_KEEN_HANG);

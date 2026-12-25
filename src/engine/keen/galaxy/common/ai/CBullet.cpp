@@ -185,7 +185,9 @@ void CBomb::getTouchedBy(CSpriteObject &theObject)
         return;
     }
     auto *player = dynamic_cast<CPlayerLevel*>(&theObject);
-    if (player == nullptr || player->mDying || player->dontdraw)
+    if (player == nullptr || player->mDying)
+        return;
+    if (player->dontdraw && player->pSupportedbyobject == nullptr)   // Paso BMB2: the platform draws him, but he is there
         return;
     const int other = player->getPlayerIdx();
     if (other == mThrower)
