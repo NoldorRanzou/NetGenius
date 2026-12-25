@@ -132,7 +132,9 @@ void CInput::resetControls(const int player)
     m_exit = false;
 
     m_cmdpulse = 0;
-    m_joydeadzone = 1024;
+    // Paso PAD2: 40% of the way. It was 1024 (3%): a worn stick that does not rest exactly
+    // in the middle (drift) held a key down all the time, like "look left"
+    m_joydeadzone = 13000;
 
     immediate_keytable.fill(false);
     last_immediate_keytable.fill(false);
@@ -654,12 +656,17 @@ static bool isTriggerAxis(SDL_Joystick *joystick, const int axis)
     return joystick && SDL_JoystickGetAxisInitialState(joystick, axis, &rest) && rest < -16384;
 }
 
+// Paso PAD2: a trigger counts from half way down (it has no drift in the middle, like a stick has)
+static const int TRIGGER_DOWN = 1024;
+// Paso PAD2: choosing a key in the menu: the stick must be pushed clearly, so that drift is never chosen
+static const int STICK_CHOSEN = 20000;
+
 // Paso PAD1: is this axis pushed to the side "wanted"? A trigger only has one side: pressed
 static bool isAxisActive(SDL_Joystick *joystick, const int axis, const int value,
                          const int wanted, const int deadzone)
 {
     if (isTriggerAxis(joystick, axis))
-        return value > deadzone;
+        return value > TRIGGER_DOWN;
     return (value > deadzone && wanted > 0) || (value < -deadzone && wanted < 0);
 }
 
@@ -840,15 +847,12 @@ void CInput::readNewEvent()
 
             case SDL_JOYAXISMOTION:
 
-            // Paso PAD1: a trigger at rest is at the bottom: wait until it is really pressed
-            if( isTriggerAxis(SDL_JoystickFromInstanceID(Event.jaxis.which), Event.jaxis.axis) &&
-                Event.jaxis.value < 2*m_joydeadzone )
-                break;
-
-            // Deadzone check. Double, because being a
+            // Paso PAD1: a trigger at rest is at the bottom: wait until it is really pressed.
+            // Stricter than in the game, because being a
             // new event to be read it should make better to configure
-            if( (Event.jaxis.value > 2*m_joydeadzone ) ||
-                (Event.jaxis.value < -2*m_joydeadzone ) )
+            if( isTriggerAxis(SDL_JoystickFromInstanceID(Event.jaxis.which), Event.jaxis.axis)
+                    ? (Event.jaxis.value > 2*TRIGGER_DOWN)
+                    : (std::abs(int(Event.jaxis.value)) > STICK_CHOSEN) )
             {
                 readInput.joyeventtype = (unsigned int)EType::JOYAXIS;
                 readInput.joyaxis = Event.jaxis.axis;
