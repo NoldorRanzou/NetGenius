@@ -10,6 +10,8 @@
 #include "graphics/GsGraphics.h"
 #include <base/CInput.h>
 
+bool NetTest_CheatsAllowed();   // Paso CHT1: lives in NetTest.cpp
+
 ///
 // Process Part
 ///
@@ -120,7 +122,8 @@ bool CPlayer::isWMSolid(int xb, int yb)
 		if( mp_levels_completed[level_coordinates & 0x7fff] ) // check if level is done
 			  return false;
 
-        if( (gInput.getHoldedKey(KTAB) && gInput.getHoldedKey(KSHIFT)) || Cheat_Jump(m_index) )
+        // Paso CHT1: Shift + TAB (walk over unfinished levels) is a cheat too: online only if the server allows them
+        if( (NetTest_CheatsAllowed() && gInput.getHoldedKey(KTAB) && gInput.getHoldedKey(KSHIFT)) || Cheat_Jump(m_index) )
 			  return false;
 		else
 			  return true;
