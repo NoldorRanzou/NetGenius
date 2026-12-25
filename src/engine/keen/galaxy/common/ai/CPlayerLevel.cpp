@@ -2540,6 +2540,10 @@ void CPlayerLevel::performPoleHandleInput()
     }
 
     // Shooting things. *ZAP!*
+    // Paso HOLE1: shots up and down go along the pole itself (a shot is as wide as a tile):
+    // a bit to the side they hit the walls of the narrow shafts
+    const int poleShotX = ((getXPosition() + int(m_BBox.x1 + m_BBox.x2)/2)>>CSF)<<CSF;
+
     if( py < 0 )
     {
         // First check player pressed shoot button
@@ -2547,7 +2551,7 @@ void CPlayerLevel::performPoleHandleInput()
         {
             m_fire_recharge_time = FIRE_RECHARGE_TIME;
             setActionForce(A_KEEN_POLE_SHOOTUP);
-            const GsVec2D<int> newVec(getXMidPos()-(3<<STC), getYUpPos()-(16<<STC));
+            const GsVec2D<int> newVec(poleShotX, getYUpPos()-(16<<STC));
             tryToShoot(newVec, 0, -1);
             return;
         }
@@ -2560,7 +2564,7 @@ void CPlayerLevel::performPoleHandleInput()
         {
             m_fire_recharge_time = FIRE_RECHARGE_TIME;
             setActionForce(A_KEEN_POLE_SHOOTDOWN);
-            const GsVec2D<int> newVec(getXMidPos()-(3<<STC), getYDownPos());
+            const GsVec2D<int> newVec(poleShotX, getYDownPos());
             tryToShoot(newVec, 0, 1);
             return;
         }

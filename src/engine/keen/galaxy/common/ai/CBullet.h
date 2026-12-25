@@ -61,7 +61,24 @@ namespace galaxy
 };
 */
 
-class CBullet : public CGalaxySpriteObject {
+// Paso HOLE1: something that can fly up or down through the holes of the poles (bombs and shots)
+class CPoleHoleFlyer : public CGalaxySpriteObject {
+public:
+    using CGalaxySpriteObject::CGalaxySpriteObject;
+
+    // Paso K4-66a2: the hole of a pole is not floor nor ceiling
+    int checkSolidU(int x1, int x2, int y1, const bool push_mode = false) override;
+    int checkSolidD(int x1, int x2, int y2, const bool push_mode = false) override;
+
+protected:
+    int findPoleHole(const int midX, const int tileY);   // Paso BMB1
+    int currentPoleHole();        // Paso BMB1
+    int middleOfHole(const int hole);   // our X position when we are in the middle of that hole
+
+    bool mUsesHoles = true;   // false = holes are like the floor around them
+};
+
+class CBullet : public CPoleHoleFlyer {
 public:
     CBullet(std::shared_ptr<CMap> pMap, const Uint16 foeID, Uint32 x, Uint32 y, const int xDir, const int yDir, const int sprVar,
             const bool silent = false);   // Paso K4-60c4: silent = no shooting sound
@@ -90,7 +107,7 @@ extern std::vector<BombHit> gBombHits;
 bool Bomb_HitMonster(CSpriteObject &obj, std::shared_ptr<CMap> map);   // Paso K4-60c4
 
 // Paso K4-60c1: a bomb like the ones of NetKeen: flies in an arc, bounces and explodes
-class CBomb : public CGalaxySpriteObject {
+class CBomb : public CPoleHoleFlyer {
 public:
     CBomb(std::shared_ptr<CMap> pMap, const int x, const int y,
           const int xDir, const int velX, const int velY, const int thrower);
@@ -101,13 +118,7 @@ public:
     void getTouchedBy(CSpriteObject &theObject) override;   // Paso K4-60c3
     void process() override;
 
-    // Paso K4-66a2: the hole of a pole is not floor nor ceiling for a bomb
-    int checkSolidU(int x1, int x2, int y1, const bool push_mode = false) override;
-    int checkSolidD(int x1, int x2, int y2, const bool push_mode = false) override;
-
 private:
-    int findPoleHole(const int midX, const int tileY);   // Paso BMB1
-    int currentPoleHole();        // Paso BMB1
     void moveBomb();              // Paso BMB1
     void explode();
     void showBlast(const int picture);   // draws one explosion picture around the centre
