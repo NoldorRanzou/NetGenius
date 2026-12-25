@@ -27,6 +27,7 @@ size_t bulletActionMap[] =
     0x15A4  // k6demo
 };
 
+bool Opt_FriendlyFire();   // Paso FF1: lives in NetTest.cpp
 extern bool DEATHMATCH;   // Paso K4-48b: in Deathmatch shots always hit other Keens
 extern bool gTeams;                   // Paso K4-55a: the TEAMS option
 int NetTest_GetPlayerTeam(int slot);  // Paso K4-55a: lives in NetTest.cpp (0 = RED, 1 = BLUE)
@@ -39,7 +40,7 @@ namespace galaxy
 
 CBullet::CBullet(std::shared_ptr<CMap> pMap, const Uint16 foeID, const Uint32 x, const Uint32 y,
                  const int xDir, const int yDir, const int sprVar, const bool silent) :
-CGalaxySpriteObject(pMap, foeID, x, y, sprVar),
+CPoleHoleFlyer(pMap, foeID, x, y, sprVar),
 mReversed(false)
 {
     mMustHandleSlope = true;
@@ -50,6 +51,8 @@ mReversed(false)
     // Paso K4-48d1c: safety: a shot without direction would float still forever
     if (xDirection == 0 && yDirection == 0)
         xDirection = -1;   // the Keen spawns it on his left side in that case
+
+    mUsesHoles = (xDirection == 0);   // Paso HOLE1: shots up and down go through the holes of the poles
 
     const auto isDemo = gBehaviorEngine.isDemo();
     const auto ep = gBehaviorEngine.getEpisode();
@@ -81,9 +84,7 @@ void CBullet::getTouchedBy(CSpriteObject& theObject)
         }
 
         // Friendly fire?
-        const auto optFFire = gBehaviorEngine.mOptions[GameOption::ALLOWPKING];
-
-        if(!optFFire.value && !DEATHMATCH)   // Paso K4-48b: Deathmatch = always on
+        if(!DEATHMATCH && !Opt_FriendlyFire())   // Paso K4-48b: Deathmatch = always on
             return;
 
         // Paso K4-55a: TEAMS: a shot goes through our own team
@@ -137,6 +138,14 @@ bool CBullet::calcVisibility()
 
 void CBullet::process()
 {
+    // Paso HOLE1: inside the hole of a pole the shot goes along its middle, and the floor at its sides does not stop it
+    const int hole = mIsDead ? -1 : currentPoleHole();
+    if (hole >= 0)
+    {
+        m_Pos.x = middleOfHole(hole);
+        blockedl = blockedr = false;
+    }
+
     if( !getActionNumber(A_KEENSHOT_IMPACT) && (blockedd || blockedu || blockedl || blockedr || onslope) )
     {
         setAction(A_KEENSHOT_IMPACT);
@@ -145,7 +154,7 @@ void CBullet::process()
     }
 
     // Paso K4-61a: the side shots of the triple laser open up while they fly
-    if (mDrift != 0 && !mIsDead)
+    if (mDrift != 0 && !mIsDead && hole < 0)
     {
         if (xDirection != 0)
             moveYDir(mDrift);
@@ -199,7 +208,7 @@ void CBomb::getTouchedBy(CSpriteObject &theObject)
 
 CBomb::CBomb(std::shared_ptr<CMap> pMap, const int x, const int y,
              const int xDir, const int velX, const int velY, const int thrower) :
-CGalaxySpriteObject(pMap, 0, x, y, 0),
+CPoleHoleFlyer(pMap, 0, x, y, 0),
 mVelX(velX * xDir),
 mVelY(velY),
 mThrower(thrower)
@@ -236,10 +245,10 @@ void CBomb::explode()
 // Paso K4-66a2: poles go through floors by a hole; the game marks that tile with a 17
 static const int POLE_HOLE = 17;
 
-// Paso BMB1: the column of the hole that the bomb can use in this row, or -1.
-// midX = the middle of the bomb. The drawing of a hole is wider than its tile,
+// Paso BMB1: the column of the hole that a bomb or a shot can use in this row, or -1.
+// midX = the middle of it. The drawing of a hole is wider than its tile,
 // so half a tile of the floor at each side counts too
-int CBomb::findPoleHole(const int midX, const int tileY)
+int CPoleHoleFlyer::findPoleHole(const int midX, const int tileY)
 {
     if (tileY < 0 || tileY >= int(mpMap->m_height))
         return -1;
@@ -270,23 +279,32 @@ int CBomb::findPoleHole(const int midX, const int tileY)
     return -1;
 }
 
-int CBomb::checkSolidU(int x1, int x2, int y1, const bool push_mode)
+int CPoleHoleFlyer::checkSolidU(int x1, int x2, int y1, const bool push_mode)
 {
-    if (solid && findPoleHole((x1 + x2) / 2, (y1 - COLLISION_RES) >> CSF) >= 0)
-        return 0;
+    if (mUsesHoles && solid)
+    {
+        const int midX = (x1 + x2) / 2;
+        const int above = (y1 - COLLISION_RES) >> CSF;
+        // Paso HOLE1: also when we are in the hole and "above" is the drawing of its edge:
+        // some maps give that tile a solid underside
+        if (findPoleHole(midX, above) >= 0 || findPoleHole(midX, above + 1) >= 0)
+            return 0;
+    }
     return CGalaxySpriteObject::checkSolidU(x1, x2, y1, push_mode);
 }
 
-int CBomb::checkSolidD(int x1, int x2, int y2, const bool push_mode)
+int CPoleHoleFlyer::checkSolidD(int x1, int x2, int y2, const bool push_mode)
 {
-    if (solid && findPoleHole((x1 + x2) / 2, (y2 + COLLISION_RES) >> CSF) >= 0)
+    if (mUsesHoles && solid && findPoleHole((x1 + x2) / 2, (y2 + COLLISION_RES) >> CSF) >= 0)
         return 0;
     return CGalaxySpriteObject::checkSolidD(x1, x2, y2, push_mode);
 }
 
-// The column of the hole while some part of the bomb is still inside it, or -1
-int CBomb::currentPoleHole()
+// The column of the hole while some part of it is still inside it, or -1
+int CPoleHoleFlyer::currentPoleHole()
 {
+    if (!mUsesHoles)
+        return -1;
     const int midX = int(getXPosition() + (m_BBox.x1 + m_BBox.x2) / 2);
     const int top = int(getYPosition() + m_BBox.y1) >> CSF;
     const int bottom = int(getYPosition() + m_BBox.y2) >> CSF;
@@ -299,6 +317,11 @@ int CBomb::currentPoleHole()
     return -1;
 }
 
+int CPoleHoleFlyer::middleOfHole(const int hole)
+{
+    return (hole << CSF) + (1 << (CSF - 1)) - int(m_BBox.x1 + m_BBox.x2) / 2;
+}
+
 // Paso BMB1: moves the bomb. Inside the hole of a pole it only goes up or down, sliding to the middle
 // so its sides do not catch on the floor around it; it keeps its side speed for later
 void CBomb::moveBomb()
@@ -306,7 +329,7 @@ void CBomb::moveBomb()
     const int hole = currentPoleHole();
     if (hole >= 0)
     {
-        const int middle = (hole << CSF) + (1 << (CSF - 1)) - int(m_BBox.x1 + m_BBox.x2) / 2;
+        const int middle = middleOfHole(hole);
         const int slide = 6 << STC;   // pixels per step: it is in the middle before it gets out below
         m_Pos.x += std::clamp(middle - int(m_Pos.x), -slide, slide);
         processMove(0, mVelY);

@@ -332,6 +332,9 @@ private:
     bool m_EnterDoorAttempt = false;
     int m_hangtime = 0;
     int mPoleGrabTime = 0;
+    int mPoleShotTime = 0;   // Paso POLE1: frames that Keen still waits on the pole after a shot
+
+    bool processPoleShot();   // Paso POLE1: true = Keen stays still because he has just fired
     int mClimbSpeedX;
     int mExitDoorTimer = 0;
     int mStunTimer = 0;

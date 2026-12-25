@@ -14,6 +14,7 @@ int gFrags[8] = {0};
 bool gKilledByPlayer[8] = {false};  // Paso 127: was the last death a kill by another player?
 extern bool DEATHMATCH;  // Paso 139: lives in CPlayGameLevel.cpp
 extern bool gTeams;               // Paso 303: lives in CPlayGameLevel.cpp
+bool Opt_FriendlyFire();   // Paso FF1: lives in NetTest.cpp
 int NetTest_GetPlayerTeam(int slot);  // Paso 303: lives in NetTest.cpp
 void NetTest_SetKiller(int victim, int killer);   // Paso K4-56b: lives in NetTest.cpp
 std::vector<BombBlast> gBombBlasts;  // Step F4-7: explosions of this frame
@@ -231,7 +232,7 @@ void CRay::getTouchedBy(CSpriteObject &neutralObject)
                CPlayer* target = dynamic_cast<CPlayer*>(&theObject);
                if(target != nullptr && (size_t)target->m_index != owner.ID)
                {
-                   if (!DEATHMATCH && !gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value)
+                   if (!DEATHMATCH && !Opt_FriendlyFire())
                    {
                        return;
                    }
