@@ -38,7 +38,7 @@ GameMenu( GsRect<float>(0.25f, 0.23f, 0.5f, 0.5f), style, false )
                            backToLauncher,
                            style ) );
 
-    mpMenuDialog->add(new GameButton( "Quit CG", new GMQuit(), style ) );
+    mpMenuDialog->add(new GameButton( "Quit NetGenius", new GMQuit(), style ) );
 
     setMenuLabel("MAINMENULABEL");
 

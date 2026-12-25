@@ -77,7 +77,7 @@ bool CLogFile::initLogSystem(const std::string &logFName,
     // Ads
 	textOut("<br>");
 	std::string datestring = __DATE__;
-	const std::string Teamyear = "by The Commander Genius Team " + datestring.substr(datestring.size()-4);
+	const std::string Teamyear = "by Noldor Ranzou, based on Commander Genius by its team. " + datestring.substr(datestring.size()-4);
     textOut("Build date: " + datestring);
     textOut("<br>");
     textOut(Teamyear);
@@ -88,7 +88,7 @@ bool CLogFile::initLogSystem(const std::string &logFName,
     textOut("<br>");
 	
 	// Show my e-mail adress
-	textOut("<a href='mailto:gerstrong@gmail.com?subject=CG Logfile'>");
+	textOut("<a href='mailto:gerstrong@gmail.com?subject=NG Logfile'>");
 	textOut("Send E-Mail to me</a><br><br>");
 
     if(mLogStream.is_open())

@@ -126,7 +126,7 @@ bool CVideoDriver::init()
       {
           gLogging.textOut(FONTCOLORS::RED, "IMG_Init: Failed to init required jpg and png support!\n");
           gLogging.textOut(FONTCOLORS::RED, "IMG_Init: %s\n", IMG_GetError());
-          gLogging.textOut(FONTCOLORS::RED, "IMG_Init: CG will continue without it.\n");
+          gLogging.textOut(FONTCOLORS::RED, "IMG_Init: NG will continue without it.\n");
       }
       else
       {

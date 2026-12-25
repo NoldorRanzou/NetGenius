@@ -306,7 +306,7 @@ endif()
 # Version handling
 set(CG_VERSION "3.6.3")
 
-MESSAGE(STATUS "Preparing the Build-System for Commander Genius" )
+MESSAGE(STATUS "Preparing the Build-System for NetGenius" )
 
 # Only run shell script on Unix-like systems, not iOS
 if(UNIX AND NOT IOS)
@@ -337,7 +337,7 @@ endif()
 
 # Check that GsKit also has been loaded
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/GsKit/CMakeLists.txt")
-    MESSAGE(FATAL_ERROR "You need to have the sources of GsKit in order to build Commander Genius. ")
+    MESSAGE(FATAL_ERROR "You need to have the sources of GsKit in order to build NetGenius. ")
 endif()
 
 # And build Commander Genius on top of that!
