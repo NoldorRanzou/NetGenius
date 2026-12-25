@@ -33,6 +33,9 @@
 // Network update (defined in NetTest.cpp)
 void NetTest_Update();
 
+// Paso PNG1: true = the game is only drawing or waiting: the network may answer meanwhile (defined in NetTest.cpp)
+void NetTest_SetIdle(bool idle);
+
 // Paso FPS1: pictures per second to draw, like in DOS. 0 = draw as always (defined in KeenEngine.cpp)
 float K4_ClassicFPSNow();
 
@@ -287,7 +290,9 @@ void GsApp::render()
 
     // Now you really render the screen
     // When enabled, it also applies filters
+    NetTest_SetIdle(true);    // Paso PNG1: with VSync this waits for the screen
     gVideoDriver.updateDisplay();
+    NetTest_SetIdle(false);
 }
 
 
@@ -436,7 +441,9 @@ void GsApp::runMainCycleNonThreaded()
                 if(untilNextStep > 0.0f)
                 {
                     const auto waitTime = static_cast<Uint32>(untilNextStep) + 1;
+                    NetTest_SetIdle(true);    // Paso PNG1
                     timerDelay( waitTime );
+                    NetTest_SetIdle(false);
                     total_elapsed += static_cast<float>(waitTime);
                 }
 
@@ -460,7 +467,9 @@ void GsApp::runMainCycleNonThreaded()
                 if( fWaitTime > 0.0f )
                 {
                     const auto waitTime = static_cast<Uint32>(fWaitTime);
+                    NetTest_SetIdle(true);    // Paso PNG1
                     timerDelay( waitTime );
+                    NetTest_SetIdle(false);
                     total_elapsed += static_cast<float>(waitTime);
                 }
             }
