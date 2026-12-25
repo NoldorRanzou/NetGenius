@@ -556,7 +556,7 @@ static void CoutPrint(const std::string& str) {
 	printf("%s", str.c_str());    
 
 #ifdef ANDROID    
-    __android_log_print(ANDROID_LOG_INFO, "Commander Genius","%s", str.c_str());
+    __android_log_print(ANDROID_LOG_INFO, "NetGenius","%s", str.c_str());
 #endif
 
 }

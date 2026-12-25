@@ -160,7 +160,7 @@ int CommanderGenius_Run(int argc, char *argv[])
     // Check if there are settings on the PC/Device, otherwise use defaults.
     if( !gSettings.loadDrvCfg() )
     {
-        gLogging.textOut(FONTCOLORS::BLUE,"First time message: CG didn't find the driver config file. ");
+        gLogging.textOut(FONTCOLORS::BLUE,"First time message: NG didn't find the driver config file. ");
         gLogging.textOut(FONTCOLORS::BLUE,"However, it generated some default values and will save them now.\n");
         gSettings.saveDrvCfg();
         gSettings.saveGameSpecSettings("Launcher");

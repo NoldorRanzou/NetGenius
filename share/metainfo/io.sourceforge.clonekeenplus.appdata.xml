@@ -5,7 +5,7 @@
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-2.0+</project_license>
 
-  <name>Commander Genius</name>
+  <name>NetGenius</name>
     
   <summary>A Game Engine for "Commander Keen"</summary>
   
@@ -17,14 +17,14 @@
 
     <description>
   <p>
- Commander-Genius aka CloneKeenPlus is an engine which interprets
+ NetGenius, based on Commander Genius (CloneKeenPlus), is an engine which interprets
  Commander Keen 1-6, Dreams and Cosmos the Cosmic Adventure.
     </p>
   <p>
   But there is more: How about four player coop, VGA graphics, remastered music and
   many great mods to apply. There even exists the unoffical trilogy that was planned back then
   (Keen 7-9). Eventhough that trilogy was never released, it got picked up by fans. 
-  With an integrated CG game store you can download every free game with one click and
+  With an integrated NG game store you can download every free game with one click and
   start playing.
   </p>
   <p>

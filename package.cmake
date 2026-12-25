@@ -12,7 +12,7 @@ SET(CGENIUS_DESKTOP_DIR "share/applications/")
 # Common stuff and Basic variables
 SET(CPACK_PACKAGE_NAME "CGenius")
 SET(CPACK_PACKAGE_DESCRIPTION_SUMMARY "The ultimate Commander Keen interpreter")
-SET(CPACK_PACKAGE_DESCRIPTION "Commander-Genius is an engine which interprets Commander Keen 1-6 (Vorticons and Galaxy Series) and Dreams.\n\nAs fans and developers we try to implement new features, improve the gameplay and give the feeling, you are playing the original game.\n .\n Obviously you need the game data of the games to play it.\n Commander Keen 1 and 4 come included in this package.\n Episode 2, 3, 5 and 6 are registered versions which can be purchased by 3D Realms or Apogee, or bought by someone else.\n If you still have the old games of the registered version, then give it a try. You will be surprised, how well they will look!\n")
+SET(CPACK_PACKAGE_DESCRIPTION "NetGenius, based on Commander Genius, is an engine which interprets Commander Keen 1-6 (Vorticons and Galaxy Series) and Dreams.\n\nAs fans and developers we try to implement new features, improve the gameplay and give the feeling, you are playing the original game.\n .\n Obviously you need the game data of the games to play it.\n Commander Keen 1 and 4 come included in this package.\n Episode 2, 3, 5 and 6 are registered versions which can be purchased by 3D Realms or Apogee, or bought by someone else.\n If you still have the old games of the registered version, then give it a try. You will be surprised, how well they will look!\n")
 SET(CPACK_PACKAGE_VENDOR "The Commmander-Genius Team")
 
 SET(CPACK_PACKAGE_VERSION ${CG_VERSION})
@@ -42,18 +42,18 @@ IF(WIN32)
   # There is a bug in NSI that does not handle full unix paths properly. Make
   # sure there is at least one set of four (4) backslashes.    
   SET(CPACK_NSIS_INSTALLED_ICON_NAME "CGenius.exe")
-  SET(CPACK_NSIS_DISPLAY_NAME "Commander-Genius")
+  SET(CPACK_NSIS_DISPLAY_NAME "NetGenius")
   SET(CPACK_NSIS_HELP_LINK "http:\\\\\\\\clonekeenplus.sourceforge.net")
   SET(CPACK_NSIS_URL_INFO_ABOUT "http:\\\\\\\\clonekeenplus.sourceforge.net")
   SET(CPACK_NSIS_CONTACT "gerstrong@gmail.com")
   SET(CPACK_NSIS_MODIFY_PATH OFF)
   SET(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_BUILD_TYPE}-win32")
-  set(CPACK_NSIS_CREATE_ICONS "CreateShortCut '\$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Commander Genius.lnk' '\$INSTDIR\\\\CGenius\\\\CGenius.exe'")
+  set(CPACK_NSIS_CREATE_ICONS "CreateShortCut '\$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\NetGenius.lnk' '\$INSTDIR\\\\CGenius\\\\CGenius.exe'")
 else()
   SET(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_BUILD_TYPE}-generic")
 ENDIF()
 
-SET(CPACK_PACKAGE_EXECUTABLES "CGenius" "Commander Genius")
+SET(CPACK_PACKAGE_EXECUTABLES "CGenius" "NetGenius")
 
 # This section is only called if the user wants to get debian packages created
 IF(CREATE_DEBS)

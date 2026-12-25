@@ -4467,7 +4467,7 @@ static void NetTest_UpdateDedicatedTitle()
         if (gServer->peers[p].state == ENET_PEER_STATE_CONNECTED &&
             (int)(intptr_t)gServer->peers[p].data == NET_SPECTATOR_SLOT)
             specs++;
-    const std::string title = "CG DEDICATED SERVER - port " + std::to_string(gNetPort)
+    const std::string title = "NG DEDICATED SERVER - port " + std::to_string(gNetPort)
         + " - players " + std::to_string(players) + "/" + std::to_string(gServerMaxPlayers)
         + " - spectators " + std::to_string(specs);
     // Paso 112b: the game may recreate its window, so look for the newest one (numbers 1 to 32)

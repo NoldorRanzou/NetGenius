@@ -202,7 +202,7 @@ void CPatcher::process()
 		{
 			std::string textline = readPatchItemsNextValue(PatchItem.value);
 			if(readPatchString(textline, dumpfilename))
-				gLogging.textOut("CG will dump out the exe-content to \""+ dumpfilename +"\"<br>" );
+				gLogging.textOut("NG will dump out the exe-content to \""+ dumpfilename +"\"<br>" );
 		}
 		else if(PatchItem.keyword == "end" )
 		{
@@ -260,7 +260,7 @@ void CPatcher::postProcess()
 		}
 		else
 		{
-		    gLogging.textOut("The Keyword \"" + it->keyword + "\" is unknown to Commander Genius.");
+		    gLogging.textOut("The Keyword \"" + it->keyword + "\" is unknown to NetGenius.");
 		}
 
 		it->keyword.clear();

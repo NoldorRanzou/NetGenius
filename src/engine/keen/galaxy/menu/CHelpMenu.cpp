@@ -34,7 +34,7 @@ GalaxyMenu( GsRect<float>(0.25f, 0.24f, 0.5f, 0.5f) )
 	mpMenuDialog->addControl(new GsButton( "About ID",
 						new StartInfoSceneEvent( new CAbout("ID") ) ) );
 
-	mpMenuDialog->addControl(new GsButton( "About CG",
+	mpMenuDialog->addControl(new GsButton( "About NetGenius",
 						new StartInfoSceneEvent( new CAbout("CG") ) ) );
 
 	mpMenuDialog->addControl(new GsButton( "Credits",
