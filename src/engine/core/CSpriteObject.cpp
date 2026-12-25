@@ -144,6 +144,18 @@ bool CSpriteObject::calcVisibility()
 
 
 
+bool CSpriteObject::isOnOwnScreen()   // Paso ITM2
+{
+    const SDL_Rect gameres = gVideoDriver.getGameResolution().SDLRect();
+    const auto scroll = mpMap->getMainScrollCoords();
+    const int left = int(scroll.x) << STC;
+    const int up   = int(scroll.y) << STC;
+    const int right = int(scroll.x + gameres.w) << STC;
+    const int down  = int(scroll.y + gameres.h) << STC;
+    return int(getXRightPos()) > left && int(getXLeftPos()) < right &&
+           int(getYDownPos()) > up && int(getYUpPos()) < down;
+}
+
 bool CSpriteObject::verifyForFalling()
 {
 	if( !blockedd )

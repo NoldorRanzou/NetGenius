@@ -102,6 +102,7 @@ public:
     void dieanim();
     void setDir();
     void getgoodies();
+    void itemSound(const GameSound snd);   // Paso ITM2: the sound of taking an item
     void keencicle();
     void TogglePogo_and_Switches();
     void JumpAndPogo();

@@ -237,6 +237,14 @@ void PowerItems_Draw(CMap &map)
 
 int NetTest_GetServerLevel();         // Paso ITM1: these two live in NetTest.cpp
 bool NetTest_IsSlotActive(int slot);
+bool NetTest_IsOnline();             // Paso ITM2
+
+// Paso ITM2: online, the items that the others take are heard only if it happens on our own screen, like in NetKeen
+void CPlayer::itemSound(const GameSound snd)
+{
+	if (!NetTest_IsOnline() || isOnOwnScreen())
+		playSound(snd);
+}
 
 // let's have keen be able to pick up goodies
 void CPlayer::getgoodies()
@@ -301,11 +309,11 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 	}
 	if ( (behaviour > 5 && behaviour < 11) || (behaviour > 17 && behaviour < 22) )
 	{        
-        playSound(GameSound::GET_BONUS);
+        itemSound(GameSound::GET_BONUS);
 	}
 	else if (behaviour > 10 && behaviour < 16)
     {
-        playSound(GameSound::GET_ITEM);
+        itemSound(GameSound::GET_ITEM);
     }
 	
 	char shotInc = 5;     
@@ -400,11 +408,11 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 				inventory.bombs += DM_BOMB_PICKUP;  // Step C2: values from DMConfig.h
 				if (inventory.bombs > DM_BOMB_MAX)
 					inventory.bombs = DM_BOMB_MAX;
-				playSound(GameSound::GET_ITEM);
+				itemSound(GameSound::GET_ITEM);
 				break;
 			}
 			inventory.HasPogo = 1;
-            playSound(GameSound::GET_PART);
+            itemSound(GameSound::GET_PART);
 			break;
 			
 		case 11:
@@ -418,7 +426,7 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 			}
 			inventory.canlooseitem[0] = !(inventory.HasJoystick);
 			inventory.HasJoystick = true;
-            playSound(GameSound::GET_PART);
+            itemSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 		case 12:
@@ -432,7 +440,7 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 			}
 			inventory.canlooseitem[1] = !(inventory.HasBattery);
 			inventory.HasBattery = true;
-            playSound(GameSound::GET_PART);
+            itemSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 		case 13:
@@ -441,12 +449,12 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 				extern Uint32 gProtectUntil[8];  // lives in CPlayGameLevel.cpp
 				if (m_index < 8)
 					gProtectUntil[m_index] = SDL_GetTicks() + DM_SHIELD_MS;  // Step C2
-				playSound(GameSound::GET_PART);
+				itemSound(GameSound::GET_PART);
 				break;
 			}
 			inventory.canlooseitem[2] = !(inventory.HasVacuum);
 			inventory.HasVacuum = true;
-            playSound(GameSound::GET_PART);
+            itemSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 		case 14:
@@ -454,12 +462,12 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 			{
 				if (m_index < 8)
 					gDoubleUntil[m_index] = SDL_GetTicks() + DM_DOUBLE_MS;  // Step C2
-				playSound(GameSound::GET_PART);
+				itemSound(GameSound::GET_PART);
 				break;
 			}
 			inventory.canlooseitem[3] = !(inventory.HasWiskey);
 			inventory.HasWiskey = true;
-            playSound(GameSound::GET_PART);
+            itemSound(GameSound::GET_PART);
 			getBonuspoints(10000, mpx, mpy);
 			break;
 			
@@ -482,7 +490,7 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 				extern Uint32 gProtectUntil[8];  // lives in CPlayGameLevel.cpp
 				if (m_index < 8)
 					gProtectUntil[m_index] = SDL_GetTicks() + DM_SHIELD_MS;
-				playSound(GameSound::ANKH);
+				itemSound(GameSound::ANKH);
 			}
 			else
 				giveAnkh();
@@ -493,7 +501,7 @@ void CPlayer::procGoodie(int tile, int mpx, int mpy)
 			inventory.charges++;
 			if (DEATHMATCH && inventory.charges > DM_LASER_MAX)   // Paso K23-4
 				inventory.charges = DM_LASER_MAX;
-            playSound(GameSound::GET_ITEM);
+            itemSound(GameSound::GET_ITEM);
 			riseBonus(SHOTUP_SPRITE, mpx, mpy );
 			break;
 			
@@ -531,7 +539,7 @@ void CPlayer::riseBonus(int spr, int x, int y)
 void CPlayer::give_keycard(const int doortile)
 {
     size_t maxkeycards = (gBehaviorEngine.mOptions[GameOption::KEYSTACK].value) ? 9 : 1;
-    playSound(GameSound::GET_CARD);
+    itemSound(GameSound::GET_CARD);
 
 	if (doortile==DOOR_YELLOW && inventory.HasCardYellow < maxkeycards)
 		inventory.HasCardYellow++;
@@ -629,7 +637,7 @@ std::string CPlayer::pollHintMessage()
 
 void CPlayer::getBonuspoints(int numpts, int mpx, int mpy)
 {
-    playSound(GameSound::GET_BONUS);
+    itemSound(GameSound::GET_BONUS);
 	incScore(numpts);
 
 	int spr;
@@ -657,7 +665,7 @@ void CPlayer::incScore(int numpts)
 	if (inventory.score >= inventory.extralifeat)
 	{
         gAudio.stopSound(int(GameSound::GET_BONUS));
-        playSound(GameSound::EXTRA_LIFE);
+        itemSound(GameSound::EXTRA_LIFE);
 		inventory.lives++;
 		inventory.extralifeat += 20000;
 	}
@@ -707,7 +715,7 @@ void CPlayer::openDoor(int doortile, int doorsprite, int mpx, int mpy)
 
 void CPlayer::giveAnkh()
 {
-    playSound(GameSound::ANKH);
+    itemSound(GameSound::ANKH);
 	if(ankhtime == 0)
 	{
 	    gEventManager.add(new EventSpawnObject(new CAnkhShield(*this)) );

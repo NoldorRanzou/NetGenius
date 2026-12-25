@@ -223,6 +223,35 @@ static void Net_SendTiles(CMap &map, const int level, const bool ending, const b
     NetTest_SendTiles(level, buf, count);
 }
 
+// Paso ITM2: Client: the server says that somebody took this block: play its sound, if it is on our screen
+static void Net_TakenSound(CMap &map, const int x, const int y, const Uint16 newTile)
+{
+    const auto &prop = gBehaviorEngine.getTileProperties();
+    const Uint16 oldTile = map.at(x, y);
+    if (oldTile >= prop.size() || newTile != prop[oldTile].chgtile)
+        return;   // something else changed it
+
+    const int kind = prop[oldTile].behaviour;
+    GameSound snd;
+    if (kind >= 6 && kind <= 10)
+        snd = GameSound::GET_BONUS;
+    else if ((kind >= 11 && kind <= 16) || kind == 28)
+        snd = GameSound::GET_ITEM;
+    else if (kind >= 18 && kind <= 21)
+        snd = GameSound::GET_CARD;
+    else if (kind == 27)
+        snd = GameSound::ANKH;
+    else
+        return;   // not an item
+
+    const auto scroll = map.getMainScrollCoords();
+    const SDL_Rect gameres = gVideoDriver.getGameResolution().SDLRect();
+    const int px = (x << TILE_S) - int(scroll.x);
+    const int py = (y << TILE_S) - int(scroll.y);
+    if (px > -16 && px < int(gameres.w) && py > -16 && py < int(gameres.h))
+        gAudio.playStereofromCoord(int(snd), SoundPlayMode::PLAY_NOW, px);
+}
+
 // Client: makes our blocks equal to the server's. Returns the server's flags.
 static Uint16 Net_CopyTiles(CMap &map, const int level)
 {
@@ -277,6 +306,11 @@ static Uint16 Net_CopyTiles(CMap &map, const int level)
         sTileSeen[key] = NetTileSeen{tile, 0};
     };
 
+    // Paso ITM2: the first list of a level tells what happened before we arrived: no sounds
+    static int sSoundLevel = -1;
+    const bool withSound = (sSoundLevel == level);
+    sSoundLevel = level;
+
     std::set<Uint32> listed;
     for (int k = 1; k < count; k++)
     {
@@ -290,7 +324,11 @@ static Uint16 Net_CopyTiles(CMap &map, const int level)
         const Uint32 key = (Uint32(1) << 28) | (Uint32(y) << 14) | Uint32(x);
         listed.insert(key);
         if (map.at(x, y) != tile && !isRecent(key))
+        {
+            if (withSound)
+                Net_TakenSound(map, x, y, tile);
             put(key, x, y, tile);
+        }
     }
 
     // A block that changed only here: the server never did it, so put the old one back

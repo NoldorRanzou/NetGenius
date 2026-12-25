@@ -186,6 +186,11 @@ class CSpriteObject
     virtual bool calcVisibility();
 
     /**
+     * \brief Paso ITM2: true if the object is inside the picture we see now (without the extra margin of calcVisibility)
+     */
+    bool isOnOwnScreen();
+
+    /**
      * @brief This will verify whether object has to fall or not.
      * 				This function must be called when it might be moving
      * 				because it also checks the lower sloped tiles cases
