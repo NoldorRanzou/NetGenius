@@ -5046,6 +5046,51 @@ bool Opt_MyStick(int p, int command, bool negative, int &value)
     return true;
 }
 
+// Paso PNG1: ---------- answer the network while the game draws or waits ----------
+// Before, ENet only worked once per frame, so every message waited up to 16 ms on each side (~20 ms more ping).
+// This helper runs ENet every millisecond, but ONLY between NetTest_SetIdle(true) and NetTest_SetIdle(false).
+// It receives, confirms and sends; the messages stay in line and the game reads them in NetTest_Update, as always.
+static SDL_mutex* gIdleMutex = nullptr;
+static bool gNetIdle = false;   // protected by gIdleMutex
+
+static int SDLCALL NetTest_IdleThread(void*)
+{
+    while (true)
+    {
+        SDL_LockMutex(gIdleMutex);
+        if (gNetIdle)
+        {
+            // nullptr = keep the events for the game
+            if (gServer != nullptr)
+                enet_host_service(gServer, nullptr, 0);
+            if (gClient != nullptr)
+                enet_host_service(gClient, nullptr, 0);
+        }
+        SDL_UnlockMutex(gIdleMutex);
+        SDL_Delay(1);
+    }
+    return 0;
+}
+
+// The game must not touch ENet between true and false
+void NetTest_SetIdle(bool idle)
+{
+    if (gIdleMutex == nullptr)
+    {
+        if (!idle || !NetTest_IsOnline())
+            return;   // Local game: nothing to do
+        gIdleMutex = SDL_CreateMutex();
+        if (gIdleMutex == nullptr)
+            return;
+        SDL_Thread* t = SDL_CreateThread(NetTest_IdleThread, "NetIdle", nullptr);
+        if (t) SDL_DetachThread(t);   // It ends by itself when the game closes
+    }
+    SDL_LockMutex(gIdleMutex);
+    gNetIdle = idle;
+    SDL_UnlockMutex(gIdleMutex);
+}
+// Paso PNG1: ---------- end ----------
+
 // Call this every frame: checks both server and client.
 void NetTest_Update()
 {
