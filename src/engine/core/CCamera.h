@@ -120,11 +120,23 @@ public:
 
     // Paso CAM4: Keen 4-6: Keen has something under his feet: the view slides to his height by itself
     bool mSettle = false;
+    // Paso CAM5: Keen 4-6: he is in the air: the view waits until he gets near the top or the bottom of the screen
+    bool mInAir = false;
 
 private:
 
     // Paso CAM4: slides the view up or down a bit, until the feet of Keen are at their normal height on the screen
     void settleHeight(const int maxscrolly);
+
+    // Paso CAM5: Keen in the air: the view only moves if he would leave the screen
+    void followInAir(const int maxscrolly);
+
+    // Paso CAM5: moves the view this many pixels (more than 0 = down). Stops at the edges of the map
+    void scrollHeight(const int amount, const int maxscrolly);
+
+    int mSettleRest = 0;       // Paso CAM5: part of a pixel that is still to be moved (in 1/16)
+    int mLastFeet = 0;         // Paso CAM5: height of his feet in the last frame...
+    bool mWasSettling = false; // ...if the view was settling then
 
     CSpriteObject *mp_AttachedObject = nullptr;
 
