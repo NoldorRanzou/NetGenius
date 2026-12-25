@@ -15,6 +15,8 @@
 #include <base/CInput.h>
 #include "engine/core/spritedefines.h"
 #include "CBehaviorEngine.h"
+#include <algorithm>
+#include <cstdlib>
 
 bool NetTest_IsOnline();   // Paso HUD5: lives in NetTest.cpp
 
@@ -128,6 +130,30 @@ void CCamera::setPosition(const GsVec2D<int>& newpos)
     mpMap->mGamePlayPos = newpos;
 
     reAdjust();
+}
+
+void CCamera::settleHeight(const int maxscrolly)
+{
+    const int height = gVideoDriver.getGameResolution().dim.y;
+    const int feet = mp_AttachedObject->getYDownPos()>>STC;
+
+    // The original games keep the feet at line 140 of the 200 of the screen.
+    // Looking up or down moves that line, but Keen never leaves the screen
+    int line = (height*140)/200 - (mRelcam.y>>STC);
+    line = std::max((height*50)/200, std::min(line, (height*180)/200));
+
+    const int dist = (feet-line) - mpMap->getMainScrollCoords().y;
+    int amount = std::min(1 + std::abs(dist)/6, 10);   // far away = faster, at the end it slows down
+    if(std::abs(dist) > (height*3)/4)
+        amount = std::abs(dist);   // the level just started or he travelled: go straight to him
+
+    for(int i=0 ; i<amount && i<std::abs(dist) ; i++)
+    {
+        const int now = mpMap->getMainScrollCoords().y;
+        if(dist > 0 ? (now >= maxscrolly || !mpMap->scrollDown())
+                    : (now <= 32 || !mpMap->scrollUp()))
+            break;
+    }
 }
 
 void CCamera::process()
@@ -299,7 +325,11 @@ void CCamera::process()
         smoothScrollUp(maxscrolly);
     }
 
-    if (delta_y > down && scroll.y < maxscrolly)
+    if (mSettle)   // Paso CAM4: before, Keen could stay at the edge of the screen until he looked up or down
+    {
+        settleHeight(maxscrolly);
+    }
+    else if (delta_y > down && scroll.y < maxscrolly)
     {
         do{
             delta_y = (getYPosition()>>STC)-scroll.y;

@@ -21,6 +21,7 @@ extern bool DEATHMATCH;           // Paso K4-69d
 int gK4Pickups[8] = {0};          // Paso K4-69c: how many items each Keen took (the client plays the sound when it grows)
 int gK4PickupSound[8] = {0};      // Paso K4-69c: the sound of the last one
 extern int gHudBombs[8];         // Paso K4-60b: bombs of each player; lives in CHUD.cpp
+void NetTest_SendWorldSound(int level, int snd, int owner, int x, int y);   // Paso ITM2: lives in NetTest.cpp
 int NetTest_GetServerLevel();    // Paso K4-60b: lives in NetTest.cpp (-1 = we are not a client)
 extern int gK4LaserType[8];      // Paso K4-61a: lives in CPlayerBase.cpp
 extern int gK4LaserShots[8];     // Paso K4-61a
@@ -253,6 +254,8 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
                     snd = GameSound::EXTRA_LIFE;
                 gK4PickupSound[taker] = int(snd);
                 gK4Pickups[taker]++;
+                // Paso ITM2: the others hear it too, if it happens on their screen
+                NetTest_SendWorldSound(mpMap->getLevel(), int(snd), taker, int(getXPosition()), int(getYPosition()));
             }
         }
 

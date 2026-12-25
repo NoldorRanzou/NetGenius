@@ -139,6 +139,8 @@ extern int gHudHealth[8];                         // Paso K4-59a: lives in CHUD.
 extern int gHudBombs[8];                          // Paso K4-60b2: lives in CHUD.cpp
 void K4Items_Clear();                             // Paso K4-57b: lives in CPlayerBase.cpp
 void K4Items_Update(std::shared_ptr<CMap> map);   // Paso K4-57b
+bool K4Items_JustTook(const int x, const int y);  // Paso ITM1: these two live in CPlayerBase.cpp
+extern bool gK4TellTiles;
 void NetTest_SetMyPosition(int x, int y, int sprite, int dir);  // Paso K4-12a
 bool NetTest_GetClientPosition(int slot, int& x, int& y, int& sprite, int& dir);  // Paso K4-12b
 void NetTest_SendEnemies(int level, const int* xs, const int* ys,
@@ -636,10 +638,26 @@ static bool NearMyBlast(int x, int y)
 // Paso K5-5: the sounds of monsters, turrets and shots exist only on the server: it tells the clients about them
 static int sSoundLevel = -1;   // the level we are playing
 
+// Paso ITM2: the sounds of taking an item
+static bool IsItemSound(const int snd)
+{
+    return snd == int(GameSound::GET_BONUS) || snd == int(GameSound::GET_AMMO) || snd == int(GameSound::GET_DROP) ||
+           snd == int(GameSound::GET_GEM)   || snd == int(GameSound::GET_CARD) || snd == int(GameSound::EXTRA_LIFE);
+}
+
 static bool OnSpriteSound(CSpriteObject &obj, int snd)
 {
     if (dynamic_cast<CGalaxySpriteObject*>(&obj) == nullptr)
         return true;   // another game (Keen 1, 2 or 3)
+
+    // Paso ITM2: online, the items that the others take are heard only on the screen where it happens, like in NetKeen
+    if (IsItemSound(snd) && NetTest_IsOnline())
+    {
+        auto *keen = dynamic_cast<galaxy::CPlayerBase*>(&obj);
+        if (keen != nullptr && NetTest_GetServerLevel() < 0)   // the powerups are sent by CSpriteItem.cpp
+            NetTest_SendWorldSound(sSoundLevel, snd, keen->getPlayerIdx(), int(obj.getXPosition()), int(obj.getYPosition()));
+        return obj.isOnOwnScreen();
+    }
 
     // The clients already make these sounds by themselves
     const bool clientsKnow = obj.cansupportplayer ||
@@ -674,7 +692,7 @@ static bool OnSpriteSound(CSpriteObject &obj, int snd)
 static void PlayServerSounds(CMap &map)
 {
     static std::map<int, Uint32> lastTime;   // when each sound was played
-    const int margin = gBehaviorEngine.getPhysicsSettings().misc.visibility << CSF;
+    const int farMargin = gBehaviorEngine.getPhysicsSettings().misc.visibility << CSF;
     const auto scroll = map.getMainScrollCoords();
     const SDL_Rect gameres = gVideoDriver.getGameResolution().SDLRect();
 
@@ -693,8 +711,12 @@ static void PlayServerSounds(CMap &map)
                 continue;
         }
 
-        const int left = (int(scroll.x) << STC) - margin;
-        const int top  = (int(scroll.y) << STC) - margin;
+        // Paso ITM2: an item (one tile big) must be inside our screen, without the extra margin
+        const int margin = IsItemSound(snd) ? 0 : farMargin;
+        const int size = IsItemSound(snd) ? (1 << CSF) : 0;
+
+        const int left = (int(scroll.x) << STC) - margin - size;
+        const int top  = (int(scroll.y) << STC) - margin - size;
         const int right  = (int(scroll.x + gameres.w) << STC) + margin;
         const int bottom = (int(scroll.y + gameres.h) << STC) + margin;
         if (x < left || x > right || y < top || y > bottom)
@@ -2177,6 +2199,11 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             tileFrames = 60;
         if (doorMoved)          // Paso K4-77c
             tileFrames = 60;
+        if (gK4TellTiles)       // Paso ITM1
+        {
+            gK4TellTiles = false;
+            tileFrames = 60;
+        }
         if (++tileFrames >= 60)
         {
             tileFrames = 0;
@@ -2393,6 +2420,8 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                         }
                         continue;
                     }
+                    if (tplane == 1 && ttile != 0 && mpMap->at(tx, ty, 1) == 0 && K4Items_JustTook(tx, ty))
+                        continue;   // Paso ITM1: we have just taken it and the server did not know yet
                     if (tplane <= 1 && mpMap->at(tx, ty, tplane) != ttile)
                         mpMap->setTile(tx, ty, ttile, true, tplane);
                 }
