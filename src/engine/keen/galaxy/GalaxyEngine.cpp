@@ -229,7 +229,9 @@ static void K4_StartCfgGame(std::vector<int> &spriteVars)
 void GalaxyEngine::ponder(const float deltaT)
 {
     const int ep = gBehaviorEngine.getEpisode();
-    
+
+    watchResolution();   // Paso RES1
+
     // Paso K4-69a: dedicated server: nobody uses the menu there
     if (NetTest_IsDedicated() && gMenuController.active())
         gMenuController.clearMenuStack();
@@ -886,7 +888,7 @@ void GalaxyEngine::pumpEvent(const std::shared_ptr<CEvent> &evPtr)
 
     if( std::dynamic_pointer_cast<const SetNativeResolutionEv>(evPtr) )
     {
-        const GsRect<Uint16> gameRect = gVideoDriver.getVidConfig().mGameRect;
+        const GsRect<Uint16> gameRect = fairResolution(gVideoDriver.getVidConfig().mGameRect);   // Paso RES1
         gVideoDriver.setNativeResolution(gameRect, 2);
     }
     else if( std::dynamic_pointer_cast<const FinishedLoadingResources>(evPtr) )

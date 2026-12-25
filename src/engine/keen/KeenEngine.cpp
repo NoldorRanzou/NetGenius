@@ -29,6 +29,45 @@ float K4_ClassicFPSNow()   // the main loop (GsApp.cpp) asks this
 }
 
 
+bool NetTest_IsOnline();   // Paso RES1: lives in NetTest.cpp
+
+GsRect<Uint16> KeenEngine::fairResolution(const GsRect<Uint16> &wanted)
+{
+    if(NetTest_IsOnline())
+        return GsRect<Uint16>(0, 0, 320, 200);
+    return wanted;
+}
+
+void KeenEngine::watchResolution()
+{
+    if(mEngineLoader.isRunning())
+        return;   // wait until everything is loaded
+
+    const auto now = gVideoDriver.getGameResolution();
+
+    if(NetTest_IsOnline())
+    {
+        const auto fair = fairResolution(now);
+        if(now.dim.x == fair.dim.x && now.dim.y == fair.dim.y)
+            return;
+
+        mOwnRes = now;
+        gVideoDriver.setNativeResolution(fair, 2);
+    }
+    else if(mOwnRes.dim.x > 0)
+    {
+        const auto own = mOwnRes;
+        mOwnRes = GsRect<Uint16>(0, 0, 0, 0);
+        gVideoDriver.setNativeResolution(own, 2);
+    }
+    else
+        return;
+
+    onResolutionChanged();
+    gMenuController.updateGraphics();
+    gVideoDriver.setRefreshSignal(true);
+}
+
 KeenEngine::~KeenEngine()
 {
     mNumOpen--;

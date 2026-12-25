@@ -21,6 +21,8 @@
 #include "engine/core/CSettings.h"
 
 
+bool NetTest_IsOnline();   // Paso RES1: lives in NetTest.cpp
+
 GameSpecSettings::GameSpecSettings(const Style style, const std::string_view &engine_name) :
 #if defined(EMBEDDED)
 GameMenu(GsRect<float>(0.15f, 0.20f, 0.65f, 0.25f), style ),
@@ -84,6 +86,16 @@ void GameSpecSettings::refresh()
     resStr += "x";
     resStr += itoa(mUsersConf.mGameRect.dim.y);
     mpGameResSelection->setSelection(resStr);
+
+    // Paso RES1: online everybody plays with 320x200: show it, but nobody can change it.
+    // The choice of the player stays saved and comes back when he leaves
+    mResLocked = NetTest_IsOnline() && mEngineName != "Launcher";
+    if(mResLocked)
+    {
+        mpGameResSelection->setList( std::set<std::string>{"320x200"} );
+        mpGameResSelection->setSelection("320x200");
+    }
+    mpGameResSelection->enable(!mResLocked);
 }
 
 
@@ -99,6 +111,7 @@ void GameSpecSettings::release()
     mUsersConf.mBorderColorsEnabled = mpBorderColorSwitch->isEnabled();
 
     const std::string GameResStr = mpGameResSelection->getSelection();
+    if(!mResLocked)   // Paso RES1
     sscanf( GameResStr.c_str(), "%hux%hux",
             &mUsersConf.mGameRect.dim.x, &mUsersConf.mGameRect.dim.y );
 
@@ -124,6 +137,14 @@ void GameSpecSettings::release()
     mUsersConf.m_CameraBounds = gVideoDriver.getCameraBounds();
 
     CVidConfig oldVidConf = gVideoDriver.getVidConfig();
+
+    if(mResLocked)   // Paso RES1: his own GameRes waits: alone it is no reason to start the video again
+    {
+        CVidConfig sameRes = mUsersConf;
+        sameRes.mGameRect = oldVidConf.mGameRect;
+        if(oldVidConf == sameRes)
+            return;
+    }
 
     if(oldVidConf == mUsersConf)
         return;

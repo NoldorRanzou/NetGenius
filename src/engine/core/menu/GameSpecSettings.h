@@ -49,6 +49,8 @@ private:
     std::shared_ptr<NumberControl>	mpHorizBordersSelection;
 
     std::string mEngineName;
+
+    bool mResLocked = false;   // Paso RES1: online: GameRes stays at 320x200
 };
 
 

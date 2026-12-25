@@ -34,6 +34,15 @@ public:
 
 protected:
 
+    // Paso RES1: online everybody sees the same piece of the map (320x200, like the original),
+    // no matter what GameRes says. Returns the size to use now
+    static GsRect<Uint16> fairResolution(const GsRect<Uint16> &wanted);
+
+    // Paso RES1: called every frame. Going online: 320x200. Back offline: the GameRes of the player again
+    void watchResolution();
+
+    // Paso RES1: the picture has another size now: draw again what does not draw itself
+    virtual void onResolutionChanged() {}
 
     enum load_states
     {
@@ -47,6 +56,8 @@ protected:
     bool mLockedMenu;
 
 private:
+
+    GsRect<Uint16> mOwnRes{0, 0, 0, 0};   // Paso RES1: the size to go back to (0 = nothing to restore)
 
     static inline int mNumOpen = 0;   // Paso FPS2
 };
