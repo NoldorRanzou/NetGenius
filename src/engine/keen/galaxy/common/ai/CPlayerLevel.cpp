@@ -141,7 +141,9 @@ namespace galaxy {
 //const int MIN_POGOHEIGHT = 5;
 //const int POGO_SLOWDOWN = 4;
 
-constexpr int POGO_START_INERTIA = -125; // 48 In K5 Disassemble
+// 48 In K5 Disassemble. Paso POGO2: it was -125, and the bounces with the jump key held were 6.84 blocks high:
+// 2 pixels short of a platform 7 blocks above the floor
+constexpr int POGO_START_INERTIA = -128;
 //const int POGO_START_INERTIA_VERT = -100;
 //const int POGO_START_INERTIA_MAX_VERT = -168;
 constexpr int POGO_START_INERTIA_IMPOSSIBLE_VERT = -180;
