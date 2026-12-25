@@ -86,10 +86,7 @@ bool CLogFile::initLogSystem(const std::string &logFName,
     textOut("SOUND, AND LEVEL FILES ARE THE PROPERTY OF ID SOFTWARE<br>");
     textOut("EXCEPT THOSE WHICH WERE MADE BY FANS FOR EXTENSION.<br>");
     textOut("<br>");
-	
-	// Show my e-mail adress
-	textOut("<a href='mailto:gerstrong@gmail.com?subject=NG Logfile'>");
-	textOut("Send E-Mail to me</a><br><br>");
+    textOut("<br><br>");
 
     if(mLogStream.is_open())
         mLogStream.close();
