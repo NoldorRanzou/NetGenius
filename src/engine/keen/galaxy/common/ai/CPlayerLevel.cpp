@@ -3018,7 +3018,11 @@ void CPlayerLevel::process()
             if (sLookY != 0)
                 m_camera.mRelcam.y = std::max(0, std::min(y + relY, limitY)) - y;
         }
+        // Paso CAM4: on the floor, on a platform, hanging or on a pole. In the air the view waits, like in the original
+        m_camera.mSettle = alive && !mDying && (blockedd || pSupportedbyobject || onPole() ||
+                                                getActionNumber(A_KEEN_HANG));
         processCamera();
+        m_camera.mSettle = false;
         m_camera.mRelcam = normal;
     };
 

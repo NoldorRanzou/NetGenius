@@ -118,7 +118,13 @@ public:
         int y = 0;
     } mRelcam;
 
+    // Paso CAM4: Keen 4-6: Keen has something under his feet: the view slides to his height by itself
+    bool mSettle = false;
+
 private:
+
+    // Paso CAM4: slides the view up or down a bit, until the feet of Keen are at their normal height on the screen
+    void settleHeight(const int maxscrolly);
 
     CSpriteObject *mp_AttachedObject = nullptr;
 
