@@ -24,6 +24,7 @@
 #include "cheatsmenu.h"
 
 bool NetTest_IsOffline();   // Paso CTL1: lives in NetTest.cpp (true = no server and not connected)
+bool NetTest_CheatsAllowed();   // Paso CHT1: lives in NetTest.cpp
 
 
 SettingsMenu::SettingsMenu(const Style &style, const std::string_view &engineName) :
@@ -90,7 +91,8 @@ GameMenu( GsRect<float>(0.25f, 0.24f, 0.5f, 0.40f),
                                              new OpenMenuEvent( new OverlaySettings(style) ),
                                              style ) );
 
-    if(style != Style::NONE)
+    // Paso CHT1: online, only if they can be used in this game (never in Deathmatch)
+    if(style != Style::NONE && (NetTest_IsOffline() || NetTest_CheatsAllowed()))
     {
 
         mpMenuDialog->add(new GameButton( "Cheats",
