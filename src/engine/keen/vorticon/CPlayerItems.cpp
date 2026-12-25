@@ -235,9 +235,17 @@ void PowerItems_Draw(CMap &map)
 
 
 
+int NetTest_GetServerLevel();         // Paso ITM1: these two live in NetTest.cpp
+bool NetTest_IsSlotActive(int slot);
+
 // let's have keen be able to pick up goodies
 void CPlayer::getgoodies()
 {
+	// Paso ITM1: Client: a hidden Keen that nobody uses takes nothing (the server does the same).
+	// If not, an item at its place would vanish here and come back again and again
+	if (NetTest_GetServerLevel() >= 0 && !NetTest_IsSlotActive(int(m_index)))
+		return;
+
 	if( getGoodie((getXLeftPos())>>CSF, (getYUpPos())>>CSF) ) return;     		// Upper-Left
 	else if(getGoodie((getXRightPos())>>CSF, (getYUpPos())>>CSF) ) return; 		// Upper-Right
 	else if(getGoodie(((getXLeftPos())>>CSF), ((getYDownPos())>>CSF)) ) return; 	// Lower-Left

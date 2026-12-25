@@ -215,6 +215,17 @@ static void NetTest_ServerLog(const std::string& text)
     std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
     file << stamp << "  " << text << "\n";
 }
+// Paso CON1: dedicated: show in the server's console what the players do, with the time
+static void NetTest_ConsoleEvent(const std::string& text)
+{
+    if (!gDedicated)
+        return;
+    const std::time_t now = std::time(nullptr);
+    char stamp[16] = {0};
+    std::strftime(stamp, sizeof(stamp), "%H:%M:%S", std::localtime(&now));
+    printf("[%s] %s\n", stamp, text.c_str());
+    fflush(stdout);
+}
 static bool NetTest_IsBanned(const std::string& ip);  // Paso 120b: lives further down
 static std::string gPeerNames[12];  // Paso 180a: Server: spectator names, by connection seat (0-11)
 static std::string gSpecListNames[12];  // Paso 180c: list of spectators (names) for the TAB board
@@ -1044,6 +1055,7 @@ static void NetTest_BroadcastChat(int slot, const std::string& text)
     gLogging.textOut(FONTCOLORS::GREEN,
         "[NET] Chat: " + NetTest_GetPlayerName(slot) + ": " + text + "\n");
     NetTest_ServerLog("CHAT " + NetTest_GetPlayerName(slot) + ": " + text);  // Paso 113b
+    NetTest_ConsoleEvent("CHAT " + NetTest_GetPlayerName(slot) + ": " + text);  // Paso CON1
     NetTest_AddChatLine(NetTest_GetPlayerName(slot) + ": " + text);  // Paso 203
     if (gServer == nullptr || gServer->connectedPeers == 0)
         return;  // Nobody else to tell
@@ -1066,6 +1078,7 @@ static void NetTest_ServerNotice(const std::string& text)
         return;  // Only the server gives notices
     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Notice: " + text + "\n");
     NetTest_ServerLog("NOTICE: " + text);  // Paso 113b
+    NetTest_ConsoleEvent(text);  // Paso CON1: joined, left, new name, kicked, banned, votes, who won...
     NetTest_AddChatLine("* " + text);
     if (gServer->connectedPeers == 0)
         return;  // Nobody else to tell
@@ -1523,6 +1536,7 @@ static void NetTest_VoteTick()
     {
         if (kickVote)  // Paso K4-73a
         {
+            NetTest_ConsoleEvent("VOTE PASSED: KICK " + gVoteValue);   // Paso CON1
             NetTest_ServerLog("VOTE PASSED: kick " + gVoteValue
                 + " (" + std::to_string(yes) + " yes of " + std::to_string(players) + ")");
             NetTest_KickPeer(targetPeer, "KICKED BY VOTE");
@@ -1616,6 +1630,17 @@ static bool NetTest_ChatCommand(int slot, ENetPeer* peer, const std::string& tex
         {
             gVoteChoice[slot] = (cmd == "YES") ? 1 : 2;
             NetTest_PrivateNotice(slot, peer, "YOU VOTED " + cmd);
+            int yes = 0, no = 0;
+            for (int s = 0; s < 8; s++)
+                if (gSlotUsed[s])
+                {
+                    yes += (gVoteChoice[s] == 1);
+                    no += (gVoteChoice[s] == 2);
+                }
+            const std::string voted = NetTest_GetPlayerName(slot) + " VOTED " + cmd + " ("
+                + std::to_string(yes) + " YES, " + std::to_string(no) + " NO)";
+            NetTest_ServerLog(voted);
+            NetTest_ConsoleEvent(voted);   // Paso CON1: only the server sees who voted what
         }
     }
     else
@@ -1647,6 +1672,7 @@ static void NetTest_SpectatorChat(ENetPeer* peer, const std::string& text, bool 
     const std::string line = (onlySpecs ? "(SPEC ONLY) " : "(SPEC) ") + name + ": " + text;
     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Chat: " + line + "\n");
     NetTest_ServerLog("CHAT " + line);  // Paso 113b
+    NetTest_ConsoleEvent("CHAT " + line);  // Paso CON1
     if (!onlySpecs)
         NetTest_AddChatLine(line);  // The host sees it here (not the spectators-only ones)
     std::string msg = "M";
@@ -1712,6 +1738,7 @@ static void NetTest_TeamChat(int slot, const std::string& text)
     const std::string line = "(TEAM) " + NetTest_GetPlayerName(slot) + ": " + text;
     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Team chat: " + line + "\n");
     NetTest_ServerLog("CHAT " + line);  // Paso 113b
+    NetTest_ConsoleEvent("CHAT " + line);  // Paso CON1
     if (gDedicated || NetTest_GetPlayerTeam(0) == team)  // Paso 111h: dedicated sees every team
         NetTest_AddChatLine(line);  // The host is on that team: show it here
     if (gServer == nullptr)
@@ -3008,6 +3035,7 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                 char ipText[64] = {0};
                 enet_address_get_host_ip(&event.peer->address, ipText, sizeof(ipText));
                 NetTest_ServerLog(std::string("CONNECTION from ") + ipText);  // Paso 113b
+                NetTest_ConsoleEvent(std::string("CONNECTION from ") + ipText);  // Paso CON1
                                 // Paso K4-42a: a player that stops answering is dropped after ~8 s (ENet waits up to 30 s by default)
                 enet_peer_timeout(event.peer, 0, 3000, 8000);
                 // Paso K4-42b: the same PC connects again while its old connection still hangs (crash, failed join):
@@ -3038,6 +3066,7 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                     enet_peer_send(event.peer, 0, banPacket);
                     enet_peer_disconnect_later(event.peer, 0);  // Close after sending the note
                     NetTest_ServerLog(std::string("BANNED IP rejected: ") + ipText);
+                    NetTest_ConsoleEvent(std::string("BANNED IP rejected: ") + ipText);  // Paso CON1
                     gLogging.textOut(FONTCOLORS::RED, std::string("[NET] Banned IP rejected: ") + ipText + "\n");
                     break;
                 }
@@ -4515,8 +4544,7 @@ static void NetTest_KickPeer(ENetPeer* peer, const std::string& reason)
     ENetPacket* packet = enet_packet_create(msg.data(), msg.size(), ENET_PACKET_FLAG_RELIABLE);
     enet_peer_send(peer, 0, packet);
     enet_peer_disconnect_later(peer, 0);  // Close after sending the note
-    NetTest_ServerNotice(name + " " + reason);
-    NetTest_ConsolePrint(name + " " + reason);
+    NetTest_ServerNotice(name + " " + reason);   // Paso CON1: it also goes to the console
 }
 
 // Paso 120a: banned IPs (each line of banlist.txt: IP, a space, then a note like the name)

@@ -77,6 +77,31 @@ void K4Items_Clear()
     sK4Items.clear();
 }
 
+// Paso ITM1: Server: a block item was taken or came back: tell the clients now, do not wait for the next list
+bool gK4TellTiles = false;
+
+// Paso ITM1: Client: block items that our own Keen took a moment ago.
+// The list of the server may be older than that and would show them again for an instant
+struct K4TakenBlock { int x, y; Uint32 at; };
+static std::vector<K4TakenBlock> sK4Taken;
+bool K4Items_JustTook(const int x, const int y)   // CMapPlayGalaxy.cpp asks this
+{
+    const Uint32 now = SDL_GetTicks();
+    sK4Taken.erase(std::remove_if(sK4Taken.begin(), sK4Taken.end(),
+                                  [now](const K4TakenBlock &t) { return now - t.at > 1000; }), sK4Taken.end());
+    for (const auto &t : sK4Taken)
+        if (t.x == x && t.y == y)
+            return true;
+    return false;
+}
+static void K4Items_BlockTaken(const int x, const int y)
+{
+    if (NetTest_GetServerLevel() >= 0)
+        sK4Taken.push_back({x, y, SDL_GetTicks()});
+    else
+        gK4TellTiles = true;
+}
+
 // Every frame: put back the items whose time has come
 void K4Items_Update(std::shared_ptr<CMap> map)
 {
@@ -102,7 +127,10 @@ void K4Items_Update(std::shared_ptr<CMap> map)
         if (it.isSprite)
             spawnObj(new galaxy::CSpriteItem(map, it.foe, it.x, it.y, it.pic, it.sprVar));
         else if (map->at(it.x, it.y, 1) == 0)
+        {
             map->setTile(it.x, it.y, it.pic, true, 1);
+            gK4TellTiles = true;   // Paso ITM1
+        }
         gLogging.textOut(FONTCOLORS::GREEN, "[ITEM] K4 item is back\n");
     }
 }
@@ -561,6 +589,11 @@ void CPlayerBase::processLevelMiscFlagsCheck()
     }
 
 
+    // Paso ITM1: Client: only our own Keen takes the blocks here. The copies of the others (also the hidden ones
+    // that nobody uses, waiting at the start of the map) took them again and again: the server says who took what
+    if (NetTest_GetServerLevel() >= 0 && mPlayerIdx != NetTest_GetMySlot())
+        return;
+
     if(hitdetectWithTilePropertyRect(4, l_x, l_y, l_w, l_h, 2<<STC))
     {
       int dropanimation_sprite = 215;
@@ -579,6 +612,7 @@ void CPlayerBase::processLevelMiscFlagsCheck()
       const int lc_y = l_y>>CSF;
     K4Items_Save(mpMap->getLevel(), false, lc_x, lc_y, mpMap->at(lc_x, lc_y, 1), 0, 0);   // Paso K4-57b
       mpMap->setTile( lc_x, lc_y, 0, true, 1 );
+      K4Items_BlockTaken(lc_x, lc_y);   // Paso ITM1
       CItemEffect *iEffect = new CItemEffect(mpMap, 0, lc_x<<CSF, lc_y<<CSF, dropanimation_sprite, ANIMATE);
       spawnObj( iEffect );
       if (!K4_HealItem(mPlayerIdx, 100))   // Paso K4-77d: Deathmatch: +5 health, like NetKeen
@@ -628,6 +662,7 @@ void CPlayerBase::processLevelMiscFlagsCheck()
             if (i != 27)   // Paso K4-57b: 27 = extra life, it does not come back
                 K4Items_Save(mpMap->getLevel(), false, lc_x, lc_y, mpMap->at(lc_x, lc_y, 1), 0, 0);
             mpMap->setTile( lc_x, lc_y, 0, true, 1 );
+            K4Items_BlockTaken(lc_x, lc_y);   // Paso ITM1
             spawnObj( new CItemEffect(mpMap, 0, lc_x<<CSF, lc_y<<CSF, got_sprite_item_pics[ep-4][4+i-21], FADEOUT) );
             // Paso K4-59b: Deathmatch: points heal
             static const int itemPoints[6] = {100, 200, 500, 1000, 2000, 5000};
