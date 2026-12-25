@@ -153,6 +153,9 @@ constexpr int POGO_FIRST_PUSH = 6*48*2; // Paso POGO1: 6 * 48 in the original, w
 
 const int FIRE_RECHARGE_TIME = 5;
 
+// Paso POLE1: on a pole Keen does not move while he fires. NetKeen: 9 + 6 ticks of 1/70 s, here 13 frames of 1/60 s
+const int POLE_SHOT_TIME = 13;
+
 const int MAX_POLE_GRAB_TIME = 10;
 
 const int MAX_SCROLL_VIEW = (8<<CSF);
@@ -297,6 +300,7 @@ bool CPlayerLevel::verifyforPole()
 
         // Set Keen in climb mode
         setAction(A_KEEN_POLE);
+        mPoleShotTime = 0;   // Paso POLE1
         mIsClimbing = true;
         mClipped = false;
         solid = false;
@@ -2551,6 +2555,8 @@ void CPlayerLevel::performPoleHandleInput()
         {
             m_fire_recharge_time = FIRE_RECHARGE_TIME;
             setActionForce(A_KEEN_POLE_SHOOTUP);
+            mPoleShotTime = POLE_SHOT_TIME;   // Paso POLE1
+            yDirection = 0;
             const GsVec2D<int> newVec(poleShotX, getYUpPos()-(16<<STC));
             tryToShoot(newVec, 0, -1);
             return;
@@ -2564,6 +2570,8 @@ void CPlayerLevel::performPoleHandleInput()
         {
             m_fire_recharge_time = FIRE_RECHARGE_TIME;
             setActionForce(A_KEEN_POLE_SHOOTDOWN);
+            mPoleShotTime = POLE_SHOT_TIME;   // Paso POLE1
+            yDirection = 0;
             const GsVec2D<int> newVec(poleShotX, getYDownPos());
             tryToShoot(newVec, 0, 1);
             return;
@@ -2576,13 +2584,16 @@ void CPlayerLevel::performPoleHandleInput()
         {
             m_fire_recharge_time = FIRE_RECHARGE_TIME;
             setActionForce(A_KEEN_POLE_SHOOT);
+            mPoleShotTime = POLE_SHOT_TIME;   // Paso POLE1
+            yDirection = 0;
             const GsVec2D<int> newVec(getXPosition(),
                                         getYPosition()+(4<<STC));
             tryToShoot(newVec, xDirection, yDirection);
             return;
         }
 
-        setAction(A_KEEN_POLE);
+        if( mPoleShotTime <= 0 )
+            setAction(A_KEEN_POLE);
         yDirection = 0;
     }
 
@@ -2613,8 +2624,29 @@ void CPlayerLevel::performPoleHandleInput()
 }
 
 
+// Paso POLE1: after a shot Keen stays still for a moment, like in NetKeen. He can fire again or jump off
+bool CPlayerLevel::processPoleShot()
+{
+    if( mPoleShotTime <= 0 )
+        return false;
+
+    mPoleShotTime--;
+    yDirection = 0;
+
+    if( mPoleShotTime > 0 )
+        performPoleHandleInput();
+    else
+        setAction(A_KEEN_POLE);   // the next frame he climbs or slides again, if the key is held
+
+    return true;
+}
+
+
 void CPlayerLevel::processPoleClimbingSit()
 {
+    if( processPoleShot() )
+        return;
+
     const int px = mPlaycontrol[PA_X];
     const int py = mPlaycontrol[PA_Y];
 
@@ -2695,6 +2727,9 @@ void CPlayerLevel::processPoleClimbingSit()
 
 void CPlayerLevel::processPoleClimbingUp()
 {
+    if( processPoleShot() )
+        return;
+
     Uint32 l_x_l = getXLeftPos();
     Uint32 l_x = getXMidPos();
     Uint32 l_x_r = getXRightPos();
@@ -2721,6 +2756,9 @@ void CPlayerLevel::processPoleClimbingUp()
 
 void CPlayerLevel::processPoleSlidingDown()
 {
+    if( processPoleShot() )
+        return;
+
     auto l_x_l = getXLeftPos();
     auto l_x = getXMidPos();
     auto l_x_r = getXRightPos();
