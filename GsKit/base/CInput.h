@@ -219,6 +219,12 @@ public:
     bool getRawStickValue(int player, int command, int &value);
       // Network: ignore the local keyboard in the game for a short while (except Back)
     void blockLocalKeysForAWhile();
+
+    /**
+     * @brief releaseRemoteControl  Paso OFF1: the connection is closed: the keyboard and the gamepads
+     *                              of this PC move every player again, and no key stays held
+     */
+    void releaseRemoteControl();
     bool getHoldedCommand(int player, int command);
     int getJoyValue(const int player, const int command, const bool negative);
     bool getHoldedCommand(int command);

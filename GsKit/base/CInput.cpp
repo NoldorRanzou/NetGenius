@@ -2167,6 +2167,18 @@ void CInput::setRemoteCommand(int player, int command, bool active)
 
     input[command].active = active;
 }
+void CInput::releaseRemoteControl()
+{
+    bool any = false;
+    for (bool &remote : gRemoteControlled)
+    {
+        any |= remote;
+        remote = false;
+    }
+    gBlockLocalUntil = 0;
+    if (any)
+        flushCommands();
+}
 bool CInput::getRawKeyCommand(int player, int command)
 {
     if (player < 0 || player >= NUM_INPUTS)

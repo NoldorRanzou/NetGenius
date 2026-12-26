@@ -809,6 +809,7 @@ void NetTest_StopServer()
             enet_peer_disconnect_now(&gServer->peers[p], 0);
         enet_host_destroy(gServer);
         gServer = nullptr;
+        gInput.releaseRemoteControl();   // Paso OFF1
         gLogging.textOut(FONTCOLORS::GREEN, "[NET] Server closed\n");
     }
 }
@@ -856,6 +857,14 @@ void NetTest_StopClient()
         gPeer = nullptr;
         gLogging.textOut(FONTCOLORS::GREEN, "[NET] Client closed\n");
         gIgnoreGameInfo = false;   // Paso K4-40c3: a new connection starts clean
+        // Paso OFF1: nothing of the server stays in a game without network. As player 1 of a dedicated server
+        // our keys were moved by the network, and they never came back: Keen did not move until closing NetGenius
+        gInput.releaseRemoteControl();
+        gNetBlockInput = false;
+        gWaitNextLevel = false;
+        gOutOfLives = false;
+        gNetPaused = false;
+        gMatchOverUntil = 0;
     }
 }
 
@@ -1066,6 +1075,8 @@ bool NetTest_GetChatLine(int i, std::string& text, Uint32& ageMs)
 // so "RANZOU WINS THE ROUND" can be read before "NEXT MAP". False = nothing to show now.
 bool NetTest_GetChatNow(std::string& text)
 {
+    if (gServer == nullptr && gClient == nullptr)
+        return false;             // Paso OFF1: the last words of the server do not follow us to a local game
     static int shown = -1;        // which line (counted since the game started)
     static Uint32 shownAt = 0;
     const size_t WIDTH = 38;      // letters that fit on the screen
