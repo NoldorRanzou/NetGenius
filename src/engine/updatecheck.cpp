@@ -117,6 +117,8 @@ static std::atomic<bool> gAsked(false);   // it answered, or failed: do not ask 
 static std::atomic<bool> gReady(false);   // the new files are unpacked
 static std::atomic<int> gPercent(-1);     // of the download, -1 = there is no download
 
+static bool gToJoin = false;              // Paso UPD4: a server is waiting for us
+
 static std::mutex gNewsMutex;
 static std::string gNews;                 // protected by gNewsMutex: a version that the player must get himself
 static std::string gComing;               // protected by gNewsMutex: the version that we are downloading
@@ -343,9 +345,26 @@ void Update_Start()
     gThreadPool->start(new UpdateCheck, "Update check", true);
 }
 
+void Update_SetToJoin()
+{
+    gToJoin = true;
+    gAsked = false;   // maybe the last answer is some hours old
+}
+
+bool Update_IsToJoin()
+{
+    return gToJoin;
+}
+
+bool Update_IsFinished()
+{
+    return gAsked && !gRunning;
+}
+
 void Update_Cancel()
 {
     gCancel = true;
+    gToJoin = false;
 }
 
 bool Update_TakeNews(std::string &version)
@@ -374,7 +393,9 @@ std::string Update_GetStatus()
 {
     const int percent = gPercent;
     if(percent < 0)
-        return "";
+        return gToJoin ? "Looking for an update..." : "";
+    if(gToJoin)
+        return "Updating to join: " + std::to_string(percent) + "%";
     std::lock_guard<std::mutex> lock(gNewsMutex);
     return "Downloading " + gComing + ": " + std::to_string(percent) + "%";
 }
@@ -386,6 +407,9 @@ bool Update_IsReady() { return false; }
 std::string Update_GetStatus() { return ""; }
 void Update_Prepare() {}
 void Update_Start() {}
+void Update_SetToJoin() {}
+bool Update_IsToJoin() { return false; }
+bool Update_IsFinished() { return true; }
 void Update_Cancel() {}
 bool Update_TakeNews(std::string &) { return false; }
 

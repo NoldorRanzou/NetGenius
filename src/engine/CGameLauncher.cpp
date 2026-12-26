@@ -61,6 +61,7 @@ int NetTest_GetClientStatus();          // Paso 187b: lives in NetTest.cpp
 std::string NetTest_GetRejectReason();  // Paso 187b
 void NetTest_StopClient();              // Paso 187b
 bool NetTest_IsOffline();               // Paso UPD2: lives in NetTest.cpp
+std::string NetTest_GetServerIp();      // Paso UPD4: lives in NetTest.cpp
 std::string NetTest_GetCfgGame();       // Paso 115d: lives in NetTest.cpp
 static std::string sNetAutoLaunched;  // Paso 89: server game we auto started, like "1|keen1dm" ("" = none)
 void NetTest_DownloadServerFolder();     // Paso 412b: lives in NetTest.cpp
@@ -1155,10 +1156,13 @@ void GameLauncher::ponder(const float deltaT)
         if(mpUpdateButton)
             mpUpdateButton->setText(updateButtonText());   // it also shows the download
 
+        const bool finished = Update_IsFinished();   // read before the news, so we do not miss them
+
         // Paso UPD3: downloaded: close, install and open again
         if(Update_IsReady())
         {
-            Update_OpenAgain();
+            // Paso UPD4: "-connect" is only repeated if the server is waiting for our new version
+            Update_OpenAgain(Update_IsToJoin() || NetTest_GetServerIp().empty());
             mMustquit = true;
             gEventManager.add( new GMQuit() );
             return;
@@ -1172,7 +1176,16 @@ void GameLauncher::ponder(const float deltaT)
         }
         if(Update_IsEnabled() && Update_TakeNews(version))
         {
+            Update_Cancel();
             showUpdateBox(version);
+            return;
+        }
+
+        // Paso UPD4: the server is newer, but there is nothing to install
+        if(Update_IsToJoin() && finished)
+        {
+            Update_Cancel();
+            showMessageBox("REJECTED BY SERVER:\n" + NetTest_GetRejectReason());
             return;
         }
     }

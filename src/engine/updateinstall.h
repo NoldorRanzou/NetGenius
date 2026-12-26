@@ -36,8 +36,10 @@ void Update_InstallOnExit(const std::string &version);
 
 /**
  * @brief Update_OpenAgain  Open NetGenius again after installing. The caller closes it
+ * @param sameArguments     Paso UPD4: true = like it was opened now (with "-connect" it joins the server again),
+ *                          false = like with a double click
  */
-void Update_OpenAgain();
+void Update_OpenAgain(const bool sameArguments);
 
 /**
  * @brief Update_FinishOnExit  The very last thing before NetGenius ends: moves the files if there is an update

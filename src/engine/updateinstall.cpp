@@ -41,6 +41,7 @@ static const uint64_t MAX_UNPACKED = 1024ull*1024*1024;
 
 static std::string gInstallVersion;   // not empty: install on exit
 static bool gOpenAgain = false;
+static bool gSameArguments = true;    // Paso UPD4
 
 
 static fs::path findExe()
@@ -435,9 +436,10 @@ void Update_InstallOnExit(const std::string &version)
     gInstallVersion = version;
 }
 
-void Update_OpenAgain()
+void Update_OpenAgain(const bool sameArguments)
 {
     gOpenAgain = true;
+    gSameArguments = sameArguments;
 }
 
 void Update_FinishOnExit()
@@ -463,7 +465,7 @@ void Update_FinishOnExit()
         return;
 
 #ifdef _WIN32
-    std::wstring args = GetCommandLineW();
+    std::wstring args = gSameArguments ? std::wstring(GetCommandLineW()) : L"\"" + exe.wstring() + L"\"";
     STARTUPINFOW info;
     std::memset(&info, 0, sizeof(info));
     info.cb = sizeof(info);
@@ -476,6 +478,18 @@ void Update_FinishOnExit()
 #else
     std::error_code ec;
     fs::permissions(exe, fs::perms::owner_exec, fs::perm_options::add, ec);
-    execl(exe.c_str(), exe.c_str(), static_cast<char*>(nullptr));
+
+    std::vector<std::string> args;
+    std::ifstream file("/proc/self/cmdline", std::ios::binary);
+    for(std::string arg; std::getline(file, arg, '\0'); )
+        args.push_back(arg);
+    if(args.empty() || !gSameArguments)
+        args.assign(1, exe.string());
+
+    std::vector<char*> list;
+    for(auto &arg : args)
+        list.push_back(&arg[0]);
+    list.push_back(nullptr);
+    execv(exe.c_str(), list.data());
 #endif
 }

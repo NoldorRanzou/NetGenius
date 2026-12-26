@@ -24,6 +24,18 @@ void Update_Prepare();
 void Update_Start();
 
 /**
+ * @brief Update_SetToJoin  Paso UPD4: a server rejected us because our version is old: ask again,
+ *                          and after the update call the same server
+ */
+void Update_SetToJoin();
+bool Update_IsToJoin();
+
+/**
+ * @brief Update_IsFinished  We have the answer: nothing more will come
+ */
+bool Update_IsFinished();
+
+/**
  * @brief Update_Cancel  A game starts or NetGenius closes: do not make anybody wait for the answer
  */
 void Update_Cancel();

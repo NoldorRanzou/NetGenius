@@ -69,6 +69,9 @@ static bool gResourcesReady = false;  // True once the game finished loading
 static Uint32 gReadySince = 0;  // When loading finished (for the join delay)
 static bool gNetEngineRestarted = false;  // Paso K4-28o: Keen 1 was opened (again) from the game selector
 std::string NetTest_GetRejectReason();  // Step 93b: lives in NetTest.cpp
+bool NetTest_IsMyVersionOld();          // Paso UPD4: lives in NetTest.cpp
+bool Update_IsEnabled();                // Paso UPD4: lives in updatecheck.cpp
+void Update_SetToJoin();                // Paso UPD4: lives in updatecheck.cpp
 static std::string gRejectText;         // Step 93b: why the server rejected us (for the screen)
 static Uint32 gRejectUntil = 0;         // Step 93b: show it until this time
 extern bool gNetGameReady;  // Step 94: lives in NetTest.cpp
@@ -375,6 +378,23 @@ void VorticonEngine::ponder(const float deltaT)
         lostStage = 3;  // The code below opens the main menu in half a second
         lostSince = SDL_GetTicks();
         gLogging.textOut(FONTCOLORS::RED, "[NET] Left the game: ping too high\n");
+    }
+
+    // Paso UPD4: the server has a newer NetGenius -> go to the game list, which updates and joins again
+    if (netStatus == 7 && NetTest_IsMyVersionOld() && Update_IsEnabled())
+    {
+        NetTest_StopClient();
+        autoJoined = false;
+        mOpenedGamePlay = false;
+        lostStage = 0;
+        gResourcesReady = false;
+        gNetGameReady = false;
+        gMenuController.clearMenuStack();
+        gMenuController.hide(false);
+        Update_SetToJoin();
+        gLogging.textOut(FONTCOLORS::GREEN, "[NET] The server is newer: looking for an update\n");
+        gEventManager.add( new GMSwitchToGameLauncher() );
+        return;
     }
 
     // Step 93b: the server rejected us (different game files) -> hang up and go to the menu

@@ -5758,6 +5758,13 @@ std::string NetTest_GetRejectReason()
     return gRejectReason;
 }
 
+// Paso UPD4: Client: true if the server rejected us because its NetGenius is newer than ours
+bool NetTest_IsMyVersionOld()
+{
+    int mine = 0, server = 0;
+    return std::sscanf(gRejectReason.c_str(), "MOD VERSION %d, SERVER USES %d", &mine, &server) == 2 && mine < server;
+}
+
 // Client: the server IP we are calling (empty if not a client)
 std::string NetTest_GetServerIp()
 {
