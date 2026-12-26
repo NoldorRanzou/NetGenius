@@ -29,6 +29,8 @@ void CSecurityDoor::process()
     const int endX = startX+3;
     const int endY = startY+4;
 
+    NetOwnTiles own(*mpMap);   // Paso BRG1: on a client, only the door that our own Keen opened moves here
+
     for(int y = startY ; y<endY ; y++)
     {
         for(int x = startX ; x<endX ; x++)

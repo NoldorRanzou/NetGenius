@@ -167,6 +167,7 @@ bool K5_SetLift(CMap &map, const int x, const int y, const int step);   // lives
 void NetCard_Add(int slot, int tx, int ty);                             // lives in CPlayerLevel.cpp
 static int sSendDoorFrames = 0;                 // Server: a big door is moving: send the changes more often
 void NetCard_Started() { sSendDoorFrames = 90; }
+void NetSwitch_Tell() { sSendDoorFrames = 65; }   // Paso BRG1: a switch was used: tell the clients during 1 second (a message can get lost)
 static Uint32 sNetMapJumpUntil[8] = {0};        // Server: we moved this client's Keen on the world map: wait for him
 void NetWM_EverybodyJumps()
 {
@@ -2087,6 +2088,7 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             }
             mpMap->setTile(gtx, gty, tile + 18, true, 1);  // holder with the gem
             gemDoors.push_back({gtx, gty, 0});
+            NetSwitch_Tell();   // Paso BRG1
         }
 
         // The door opens in 3 steps (frames 0, 5 and 8), like when Keen places the gem himself
@@ -2430,6 +2432,9 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             const uint8_t* tdata = nullptr;
             int serial = 0;
             const int tcount = NetTest_GetTiles(myLevel, tdata, serial);
+            // Paso BRG1: a list that left the server before our press arrived there shows the bridge as it was:
+            // it turned our bridge back under our feet. Our own tiles wait until the server had time to answer
+            const int ownWait = std::min(2000, 500 + 2 * std::max(100, NetTest_GetPlayerPing(NetTest_GetMySlot())));
             if (tcount > 0 && serial != lastTileSerial)
             {
                 lastTileSerial = serial;
@@ -2441,6 +2446,13 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                     memcpy(&ty, p + 2, 2);
                     memcpy(&ttile, p + 5, 2);
                     const int tplane = p[4];
+                    const auto own = mpMap->mNetOwnTiles.find((Uint32(tplane) << 28) | (Uint32(ty) << 14) | Uint32(tx));
+                    if (own != mpMap->mNetOwnTiles.end())   // Paso BRG1
+                    {
+                        if (int(SDL_GetTicks() - own->second) < ownWait)
+                            continue;
+                        mpMap->mNetOwnTiles.erase(own);
+                    }
                     if (tplane == 2)   // Paso K4-75b
                     {
                         if (tx >= mpMap->m_width || ty >= mpMap->m_height)

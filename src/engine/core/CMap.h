@@ -239,6 +239,10 @@ public:
     // NetGenius K4-22: every tile changed since the level was loaded (key = plane, y, x; value = new tile)
     std::map<Uint32, Uint16> mNetTileChanges;
 
+    // Paso BRG1: tiles that our own Keen changed (switches, bridges, doors), and when (same key as above)
+    std::map<Uint32, Uint32> mNetOwnTiles;
+    bool mNetOwnNow = false;   // true = remember the tiles that change now
+
 
 
 private:
@@ -282,5 +286,14 @@ private:
 struct ResetScrollSurface : CEvent
 {};
 
+
+// Paso BRG1: while one of these lives, the map remembers the tiles that change: our own Keen does it.
+// A client does not believe the server about them until the server had time to know
+struct NetOwnTiles
+{
+    CMap &map;
+    explicit NetOwnTiles(CMap &m) : map(m) { map.mNetOwnNow = true; }
+    ~NetOwnTiles() { map.mNetOwnNow = false; }
+};
 
 #endif /* CMAP_H_ */
