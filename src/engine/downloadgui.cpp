@@ -17,6 +17,13 @@
 
 #include <sstream>
 
+// Paso CRS1: the launcher is closed: stop what is still downloading
+DownloadGui::~DownloadGui()
+{
+    mpGameState->cancel = true;
+    mpCatalogState->cancel = true;
+}
+
 bool DownloadGui::start()
 {
     return false;
@@ -31,10 +38,11 @@ void DownloadGui::tryDownloadCatalogueFile()
 #ifdef DOWNLOADER
     // Try to download the catalogue file in the background
     GameDownloader *pCatalogueDownloader =
-                new GameDownloader(m_DownloadProgress,
-                                   m_DownloadProgressError,
-                                   m_DownloadCancel);
+                new GameDownloader(mpCatalogState->progress,
+                                   mpCatalogState->errorCode,
+                                   mpCatalogState->cancel);
     pCatalogueDownloader->setupDownloadCatalogue(true);
+    pCatalogueDownloader->keepAlive(mpCatalogState);
 
     mpPlusMorebutton->enable(false);
     mpPlusMorebutton->setText("Scanning...");
@@ -46,14 +54,14 @@ void DownloadGui::tryDownloadCatalogueFile()
 
 void DownloadGui::verifyGameStore(std::vector<GameEntry> &entries)
 {
-    m_DownloadProgress = 0;
-    m_DownloadCancel = false;
+    mpCatalogState->progress = 0;
+    mpCatalogState->cancel = false;
 
 #ifdef DOWNLOADER
 
-    GameDownloader gameDownloader(m_DownloadProgress,
-                                  m_DownloadProgressError,
-                                  m_DownloadCancel);
+    GameDownloader gameDownloader(mpCatalogState->progress,
+                                  mpCatalogState->errorCode,
+                                  mpCatalogState->cancel);
 
     std::vector< std::string > missingList;
 
@@ -117,16 +125,17 @@ void DownloadGui::pullGame(const int selection)
     mDownloading = true;
     mpDloadTitleText->setText("Downloading Game...");
 
-    mCancelDownload = false;
+    mpGameState->cancel = false;
 
     mpDloadProgressCtrl->enableFancyAnimation(true);
 
-    mpGameDownloadThread = gThreadPool->start(new GameDownloader(mDownloadProgress,
-                                                                mDownloadErrorCode,
-                                                            mCancelDownload,
-                                                            gameFileName,
-                                                            gameName),
-                                                            "Game Downloader started!");
+    GameDownloader *pDownloader = new GameDownloader(mpGameState->progress,
+                                                     mpGameState->errorCode,
+                                                     mpGameState->cancel,
+                                                     gameFileName,
+                                                     gameName);
+    pDownloader->keepAlive(mpGameState);
+    mpGameDownloadThread = gThreadPool->start(pDownloader, "Game Downloader started!");
 #endif // DOWNLOADER
 }
 
@@ -198,7 +207,7 @@ void DownloadGui::ponder(const float deltaT)
     }
 
 
-    if(mDownloadProgress >= 1000)
+    if(mpGameState->progress >= 1000)
     {
         mFinishedDownload = true;
     }
@@ -222,13 +231,13 @@ void DownloadGui::setupDownloadDialog()
     mpGameStoreDialog->initEmptyBackground();
 
     mFinishedDownload = 0;
-    mDownloadProgress = 0;
+    mpGameState->progress = 0;
     mDownloading = false;
-    mDownloadErrorCode = 0;
+    mpGameState->errorCode = 0;
 
     int progress = 0;
     bool cancel = false;
-    GameDownloader gameDownloader(progress, mDownloadErrorCode, cancel);
+    GameDownloader gameDownloader(progress, mpGameState->errorCode, cancel);
 
     std::vector< std::string > missingList;
     gameDownloader.checkForMissingGames( missingList );
@@ -282,8 +291,8 @@ void DownloadGui::setupDownloadDialog()
     // Progress Bar
     mpDloadProgressCtrl = std::dynamic_pointer_cast<GsProgressBar>(
             mpGameStoreDialog->add(
-                    new GsProgressBar(mDownloadProgress,
-                                      mDownloadErrorCode,
+                    new GsProgressBar(mpGameState->progress,
+                                      mpGameState->errorCode,
                                       GsRect<float>(0.1f, 0.8f, 0.8f, 0.05f))));
 
     // Bottom Controls
@@ -308,7 +317,7 @@ void DownloadGui::setupDownloadDialog()
                                   GsRect<float>(0.375f, 0.865f, 0.25f, 0.07f),
                                   [&]()
                                   {
-                                    mCancelDownload = true;
+                                    mpGameState->cancel = true;
                                     mpDloadCancel->enable(false);
                                     mpDloadProgressCtrl->setUserAbort(true);
                                   },

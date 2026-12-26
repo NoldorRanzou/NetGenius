@@ -292,7 +292,13 @@ GsBitmap &GsGraphics::getMiscGsBitmap(Uint16 slot)
 
 
 GsSprite &GsGraphics::getSprite(const int var, const int slot)
-{   return mSprite[var][slot];  }
+{
+    // Paso CRS2: online the numbers can come from another PC: a number that does not exist must not crash
+    auto &sprites = mSprite[var];
+    if(!sprites.empty() && (slot < 0 || size_t(slot) >= sprites.size()))
+        return sprites[0];
+    return sprites[slot];
+}
 
 std::vector<GsSprite> &GsGraphics::getSpriteVec(const int var)
 {   return mSprite[var];    }

@@ -33,6 +33,9 @@ void CDiveSuit::getTouchedBy(CSpriteObject &theObject)
 	// When Keen touches the Council Member exit the level and add one to the council list
 	if( CPlayerLevel *player = dynamic_cast<CPlayerLevel*>(&theObject) )
 	{
+		if( player->mDying || player->mIsDead )   // Paso ITM3: a dying Keen takes nothing
+			return;
+
 		bool &swimsuit = player->m_Inventory.Item.m_special.swimsuit;
 
         playSound( GameSound::GET_WETSUIT, SoundPlayMode::PLAY_PAUSEALL );

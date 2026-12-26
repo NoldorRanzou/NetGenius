@@ -29,6 +29,7 @@ int NetTest_GetServerStartResult();  // Paso 116w: lives in NetTest.cpp (1 = we 
 extern bool DEATHMATCH;  // Paso 500: lives in CPlayGameLevel.cpp
 extern int gDMLives;      // Paso HUD5: lives in CPlayGameLevel.cpp (0 = infinite lives)
 bool NetTest_IsOnline();  // Paso HUD5: lives in NetTest.cpp (false = everybody plays on this PC)
+bool NetTest_IsMyKeen(int slot);   // Paso SND1: lives in NetTest.cpp
 bool Opt_AutoGun(int p);   // Paso OPT1: lives in NetTest.cpp
 bool Opt_ImpossiblePogo(int p);   // Paso OPT1: lives in NetTest.cpp
 bool Opt_SuperPogo(int p);   // Paso OPT1: lives in NetTest.cpp
@@ -691,7 +692,7 @@ void CPlayer::Playerfalling()
 		bumped = false;
 		if (plastfalling == 0)
 		{
-			if (!pjustjumped)
+			if (!pjustjumped && NetTest_IsMyKeen(m_index))   // Paso SND1: only our own fall
             {
                 playSound( GameSound::KEEN_FALL );
             }
@@ -764,7 +765,7 @@ void CPlayer::Playerfalling()
 	{  // not falling
 		if (plastfalling)
 		{  // just now stopped falling
-			if (pdie != PDIE_FELLOFFMAP)
+			if (pdie != PDIE_FELLOFFMAP && NetTest_IsMyKeen(m_index))   // Paso SND1
                 gAudio.stopSound(int(GameSound::KEEN_FALL));  // terminate fall noise
 			// thud noise
 			if (!ppogostick)
@@ -1146,6 +1147,7 @@ void CPlayer::processStatusScreen()
     else if( gInput.getPressedAnyButtonCommand(m_index) )
     {
         mpStatusScr->close();
-        gInput.flushCommands();
+        if( !NetTest_IsOnline() )   // Paso STA1: online do not release the keys of the others
+            gInput.flushCommands();
     }
 }

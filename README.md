@@ -78,6 +78,7 @@ These go in `server.cfg`, one per line. Most also work as launch options with a 
 | `shield` | 0, 2, 3, 5 | Seconds of protection after respawning |
 | `lives` | 0, 1, 3, 5, 9 | Deathmatch lives, 0 = unlimited |
 | `teams` | 0, 1 | Red vs Blue |
+| `run` | 0, 1 | The RUN key (Left Shift): 0 = does nothing, 1 = works |
 | `cooplives` | 1, 2, 3, 4, 5, 9 | Lives in CO-OP |
 | `cheats` | 0, 1 | Allow cheats in CO-OP |
 | `maxping` | milliseconds | Kick players above this ping, 0 = no limit |

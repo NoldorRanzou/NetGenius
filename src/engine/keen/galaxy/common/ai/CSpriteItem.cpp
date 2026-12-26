@@ -70,6 +70,9 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
 {
 	if( CPlayerBase* pPlayer = dynamic_cast<CPlayerBase*>(&theObject) )
 	{
+		if( pPlayer->mDying || pPlayer->mIsDead )   // Paso ITM3: a dying Keen takes nothing
+			return;
+
 		const int ep = gBehaviorEngine.getEpisode();
 		stItemGalaxy &Item = pPlayer->m_Inventory.Item;
 		

@@ -20,6 +20,7 @@
 void NetTest_ReportAchievement(const std::string& name, int count);
 void NetTest_AnnounceAchievement(const std::string& name);
 int NetTest_GetServerStartResult();
+bool NetTest_IsOnline();   // Paso STA1: lives in NetTest.cpp
 
 CInventory::CInventory(const int playerIdx,
                        const int spriteVar) :
@@ -141,7 +142,9 @@ void CInventory::toggleStatusScreen()
 
 	}
 
-	gInput.flushAll();
+	// Paso STA1: online everybody goes on playing: do not release the keys (also those of the others)
+	if(!NetTest_IsOnline())
+		gInput.flushAll();
 }
 
 

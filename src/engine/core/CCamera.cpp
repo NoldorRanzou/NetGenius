@@ -88,7 +88,6 @@ void CCamera::setPosition(const GsVec2D<int>& newpos)
 
     const int minimumEdgeDistX = leftCoord+(1<<CSF)+1;
     const int minimumEdgeDistY = upCoord+(1<<CSF)+1;
-    const int maxWidth = rightCoord-(leftCoord+(1<<CSF));
     const int maxHeight = downCoord-(upCoord+(1<<CSF));
 
     if(cam_x<minimumEdgeDistX)
@@ -98,10 +97,6 @@ void CCamera::setPosition(const GsVec2D<int>& newpos)
     else if(cam_x+screenWidth>rightCoord)
     {
         cam_x = rightCoord-screenWidth;
-    }
-    else if(cam_x+maxWidth>rightCoord)
-    {
-        cam_y = rightCoord-screenWidth;
     }
 
     if(maxHeight < screenHeight)

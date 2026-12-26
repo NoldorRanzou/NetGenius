@@ -229,7 +229,7 @@ int CommanderGenius_Run(int argc, char *argv[])
             static const char* cfgNames[] = {"mode", "players", "game", "levels",
                 "fraglimit", "timelimit", "monsters", "suicide", "teams",
                 "items", "ammo", "shield", "lives", "cooplives",
-                "cheats", "votes"};  // Paso 510a
+                "cheats", "votes", "run"};  // Paso 510a
             for (const char* n : cfgNames)
                 if (std::string(argv[i]) == std::string("-") + n)
                     NetTest_AddArgSetting(n, argv[i + 1]);

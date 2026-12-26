@@ -35,10 +35,9 @@ const curl_off_t  STOP_DOWNLOAD_AFTER_THESE_MANY_BYTES = 1024 * 1024 * 1024;
 struct myprogress {
     double lastruntime;
     CURL *curl;
+    int *progress;        // Paso CRS1: of this download only (before, they were shared by all)
+    const bool *cancel;
 };
-
-int *progressPtr;
-bool *pCancelDownload;
 
 int gDlto, gDlfrom;
 
@@ -47,12 +46,13 @@ static int xferinfo(void *p,
                     curl_off_t dltotal, curl_off_t dlnow,
                     curl_off_t /*ultotal*/, curl_off_t /*ulnow*/)
 {
-    if(*pCancelDownload)
+    struct myprogress *myp = (struct myprogress *)p;
+
+    if(*myp->cancel)
     {
         return 2;
     }
 
-    struct myprogress *myp = (struct myprogress *)p;
     CURL *curl = myp->curl;
     double curtime = 0;
 
@@ -69,7 +69,7 @@ static int xferinfo(void *p,
     if(dltotal > 0)
     {
         const int newProgress = gDlfrom + ((gDlto-gDlfrom)*dlnow)/dltotal;
-        *progressPtr = newProgress;
+        *myp->progress = newProgress;
     }
 
     if(dlnow > STOP_DOWNLOAD_AFTER_THESE_MANY_BYTES)
@@ -88,10 +88,9 @@ size_t write_data(void *ptr, size_t size, size_t nmemb, FILE *stream)
 
 
 int downloadFile(const std::string &filename, int &progress,
+                 const bool &cancel,
                  const std::string &downloadDirPath)
 {
-    progressPtr = &progress;
-
     CConfiguration config;
 
     if(!config.Parse())
@@ -135,6 +134,8 @@ int downloadFile(const std::string &filename, int &progress,
     {
       prog.lastruntime = 0;
       prog.curl = curl;
+      prog.progress = &progress;
+      prog.cancel = &cancel;
 
       curl_easy_setopt(curl, CURLOPT_URL, urlString.c_str());
 
@@ -337,9 +338,7 @@ bool GameDownloader::loadCatalogue(const std::string &catalogueFile)
 
 bool GameDownloader::downloadCatalogue()
 {
-    pCancelDownload = &mCancelDownload;
-
-    const int res = downloadFile(mCatalogFName, mProgress, "");
+    const int res = downloadFile(mCatalogFName, mProgress, mCancelDownload, "");
 
     if(res==0)
     {
@@ -439,8 +438,6 @@ int GameDownloader::handle()
 {
     int res = 0;
 
-    pCancelDownload = &mCancelDownload;
-
     if(mDownloadCatalogue)
     {
         downloadCatalogue();
@@ -472,7 +469,7 @@ int GameDownloader::handle()
         {
             gLogging.ftextOut( FONTCOLORS::GREEN, "Downloading file \"%s\"", gameFileName.c_str());
 
-            res = downloadFile(gameFileName, mProgress, "downloads");
+            res = downloadFile(gameFileName, mProgress, mCancelDownload, "downloads");
         }
 
         mProgress = gDlto;

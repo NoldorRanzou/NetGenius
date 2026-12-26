@@ -420,6 +420,7 @@ static void Ride_Attach(galaxy::CPlatform *plat, galaxy::CPlayerBase *keen)
         plat->getTouchedBy(*keen);
 }
 static bool sNetSpecFree = false;            // Paso K4-29l: spectator: free camera on/off
+bool NetSpec_IsWatching() { return sNetSpecFollow >= 0 || sNetSpecFree; }   // Paso CHA1: the last row of the screen is taken
 static int sNetSpecFreeX = 0, sNetSpecFreeY = 0;  // Paso K4-29l: where the free camera looks
     
 CMapPlayGalaxy::CMapPlayGalaxy(std::vector<CInventory> &inventoryVec) :
@@ -637,6 +638,7 @@ static bool NearMyBlast(int x, int y)
 }
 
 // Paso K5-5: the sounds of monsters, turrets and shots exist only on the server: it tells the clients about them
+bool NetTest_IsMyKeen(int slot);   // Paso SND1: lives in NetTest.cpp
 static int sSoundLevel = -1;   // the level we are playing
 
 // Paso ITM2: the sounds of taking an item
@@ -650,6 +652,10 @@ static bool OnSpriteSound(CSpriteObject &obj, int snd)
 {
     if (dynamic_cast<CGalaxySpriteObject*>(&obj) == nullptr)
         return true;   // another game (Keen 1, 2 or 3)
+
+    // Paso SND1: online, only our own Keen makes the falling sound
+    if (snd == int(GameSound::KEEN_FALL) && dynamic_cast<galaxy::CPlayerBase*>(&obj) != nullptr)
+        return NetTest_IsMyKeen(dynamic_cast<galaxy::CPlayerBase*>(&obj)->getPlayerIdx());
 
     // Paso ITM2: online, the items that the others take are heard only on the screen where it happens, like in NetKeen
     if (IsItemSound(snd) && NetTest_IsOnline())
@@ -759,8 +765,12 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
     }
 
     // Check if the engine need to be paused
-    for( auto &inv : mInventoryVec) {
-        oneInvOpen |= inv.showStatus();
+    // Paso STA1: online the game never stops for the others, so our Keen goes on behind the status screen too
+    if (!NetTest_IsOnline())
+    {
+        for( auto &inv : mInventoryVec) {
+            oneInvOpen |= inv.showStatus();
+        }
     }
 
     // Animate the tiles of the map
@@ -2282,18 +2292,37 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                 }
             }
             sNetSpecFollow = follow;
-            CCamera::setLead(follow);
 
             // The Keen we watch (its camera is the one on the screen)
             galaxy::CPlayerBase *lead = nullptr;
             for (auto &o2 : mObjectPtr)
             {
                 auto *p2 = dynamic_cast<galaxy::CPlayerBase*>(o2.get());
-                if (p2 && p2->getPlayerIdx() == follow)
+                if (p2 == nullptr)
+                    continue;
+                if (p2->getPlayerIdx() == follow)
                     lead = p2;
+                else
+                    p2->m_camera.mFreeze = false;
             }
             if (lead != nullptr)
-                SpecFollowJump(lead);   // Paso K4-71b: he crossed a door
+            {
+                // Paso SPC1: nobody is alive: the view waits where he died, it does not fall with him out of the map
+                const bool nobody = (NetTest_GetPlayerFlags(follow) & 3) != 0;
+                const bool isBack = lead->m_camera.mFreeze && !nobody;
+                lead->m_camera.mFreeze = nobody && !sNetSpecFree;
+
+                // Paso SPC1: go straight to another Keen. The camera of a Keen who was not on the screen stays where
+                // he appeared, and from there the walls of the rooms did not let it reach him: the screen was black
+                if (CCamera::getLead() != follow || isBack)
+                {
+                    CCamera::setLead(follow);
+                    if (!sNetSpecFree)
+                        lead->m_camera.setPosition(lead->getPosition());
+                }
+                if (!nobody)
+                    SpecFollowJump(lead);   // Paso K4-71b: he crossed a door
+            }
             if (lead != nullptr && Input_TakeFreeCamPress())
             {
                 sNetSpecFree = !sNetSpecFree;
@@ -2437,6 +2466,7 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             const int i = player->getPlayerIdx();
             if (i == mySlot)
             {
+                player->m_camera.mFreeze = false;   // Paso SPC1: we were watching and now we play
                 // Paso K4-29e: no lives left: we are a spectator, the camera follows a living friend
                 // (JUMP = watch the next one). We play again in the next level.
                 const bool spectating = (myLevel != 0 && i >= 0 && i < (int)mInventoryVec.size() &&

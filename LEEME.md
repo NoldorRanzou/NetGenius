@@ -78,6 +78,7 @@ Van en `server.cfg`, una por línea. Casi todas sirven también al abrir el prog
 | `shield` | 0, 2, 3, 5 | Segundos de protección al reaparecer |
 | `lives` | 0, 1, 3, 5, 9 | Vidas en Deathmatch, 0 = infinitas |
 | `teams` | 0, 1 | Rojo contra Azul |
+| `run` | 0, 1 | La tecla RUN (Shift izquierdo): 0 = no hace nada, 1 = funciona |
 | `cooplives` | 1, 2, 3, 4, 5, 9 | Vidas en CO-OP |
 | `cheats` | 0, 1 | Permitir trucos en CO-OP |
 | `maxping` | milisegundos | Expulsa a quien supere ese ping, 0 = sin límite |

@@ -133,6 +133,9 @@ extern int gStartAmmo;  // Paso 133: lives in CPlayGameLevel.cpp
 extern Uint32 PROTECT_TIME_MS;  // Paso 136: lives in CPlayGameLevel.cpp
 extern int gDMLives;  // Paso 138: lives in CPlayGameLevel.cpp
 extern bool gTeams;  // Paso 141: lives in CPlayGameLevel.cpp
+int NetTest_GetServerStartResult();     // Paso RUN1: lives in NetTest.cpp (1 = we are hosting)
+void NetTest_SetRunAllowed(bool allowed);   // Paso RUN1: lives in NetTest.cpp
+bool NetTest_GetRunOption();                // Paso RUN1: lives in NetTest.cpp
 extern int gDMLevel;  // Step 96: lives in CPlayGameVorticon.cpp
 std::vector<int> NetTest_ListLevels();  // Step 95: lives in NetTest.cpp
 
@@ -170,10 +173,19 @@ public:
         auto pShield = mpMenuDialog->add( new ComboSelection( "SHIELD TIME", {"0", "2", "3", "5"}, style ) );  // Paso 136: seconds
         auto pLives = mpMenuDialog->add( new ComboSelection( "LIVES", {"OFF", "1", "3", "5", "9"}, style ) );  // Paso 138 + 116u
         auto pTeams = mpMenuDialog->add( new ComboSelection( "TEAMS", {"OFF", "ON"}, style ) );  // Paso 141
+        // Paso RUN1: only when hosting: without network everybody can run
+        std::shared_ptr<ComboSelection> pRun;
+        if (NetTest_GetServerStartResult() == 1)
+        {
+            pRun = mpMenuDialog->add( new ComboSelection( "RUN KEY", {"OFF", "ON"}, style ) );
+            pRun->setSelection(NetTest_GetRunOption() ? "ON" : "OFF");
+        }
 
         mpMenuDialog->add( new GameButton( "START",
-            [pMap, pKills, pMinutes, pMonsters, pSuicide, pItems, pAmmo, pShield, pLives, pTeams]()
+            [pMap, pKills, pMinutes, pMonsters, pSuicide, pItems, pAmmo, pShield, pLives, pTeams, pRun]()
             {
+                if (pRun)   // Paso RUN1
+                    NetTest_SetRunAllowed(pRun->getSelection() == "ON");
                 gDMLevel = std::stoi(pMap->getSelection());  // Step 96: "20" -> 20
                 FRAG_LIMIT    = pKills->getSelection();
                 gTimeLimitMin = pMinutes->getSelection();
@@ -240,14 +252,23 @@ public:
         // Paso K4-43d: CO-OP cheats (F10 in Keen 4-6, codes in Keen 1-3) for everybody, or for nobody
         auto pCheats = mpMenuDialog->add( new ComboSelection( "CHEATS", {"OFF", "ON"}, style ) );
         pCheats->setSelection(NetTest_GetCheatsOption() ? "ON" : "OFF");
+        // Paso RUN1: only when hosting: without network everybody can run
+        std::shared_ptr<ComboSelection> pRun;
+        if (NetTest_GetServerStartResult() == 1)
+        {
+            pRun = mpMenuDialog->add( new ComboSelection( "RUN KEY", {"OFF", "ON"}, style ) );
+            pRun->setSelection(NetTest_GetRunOption() ? "ON" : "OFF");
+        }
         const bool onlyDM = NetTest_OnlyDeathmatch();   // Paso K4-78a: these maps can't be played in CO-OP
         auto pCoop = mpMenuDialog->add( new GameButton( onlyDM ? "CO-OP: DM MAPS ONLY" : "CO-OP",
-            [style, pCoopLives, pCheats]()
+            [style, pCoopLives, pCheats, pRun]()
             {
                 if (NetTest_OnlyDeathmatch())   // Paso K4-78a
                     return;  // Stay in this menu
                 gCoopLives = std::stoi(pCoopLives->getSelection());  // Paso 116n: "5" -> 5
                 NetTest_SetCheatsAllowed(pCheats->getSelection() == "ON");  // Paso K4-43d
+                if (pRun)   // Paso RUN1
+                    NetTest_SetRunAllowed(pRun->getSelection() == "ON");
                 // Paso 231: CO-OP is max 4 players; never kick anyone already connected
                 if (NetTest_GetNeededPlayers() > 4)
                 {
@@ -272,10 +293,12 @@ public:
             pCoop->enable(false);
             pCoopLives->enable(false);
             pCheats->enable(false);
+            if (pRun)
+                pRun->enable(false);   // Paso RUN1: the DEATHMATCH menu has its own
         }
 
         mpMenuDialog->fit();
-        mpMenuDialog->setSelection(onlyDM ? 3 : 2);   // Paso K4-43d: CO-OP (CHEATS is a new row above it); 3 = DEATHMATCH
+        mpMenuDialog->setSelection((onlyDM ? 3 : 2) + (pRun ? 1 : 0));   // Paso K4-43d: CO-OP (CHEATS is a new row above it); 3 = DEATHMATCH
     }
 };
 

@@ -107,7 +107,18 @@ public:
         mDownloadCatalogue = value;
     }
 
+    /**
+     * @brief keepAlive  Paso CRS1: owner of the variables given in the constructor. The download runs in
+     *                   another thread and can end after the launcher was closed, so it must own them too.
+     */
+    void keepAlive(const std::shared_ptr<void> &owner)
+    {
+        mpOwner = owner;
+    }
+
 private:
+    std::shared_ptr<void> mpOwner;   // Paso CRS1
+
     int &mProgress;
     int &mProgressError;
     bool &mCancelDownload;
