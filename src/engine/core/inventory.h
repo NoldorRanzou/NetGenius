@@ -9,11 +9,14 @@
 
 
 #include <base/interface/property_tree/property_tree.h>
+#include <cstdint>
 
 struct stInventory
 {
-    unsigned long score = 0;
-    unsigned long extralifeat = 0;
+    // Paso LNX2: the server sends this structure as it is. "unsigned long" is bigger on Linux
+    // than on Windows, so both must use a type that always has 4 bytes.
+    uint32_t score = 0;
+    uint32_t extralifeat = 0;
     int charges = 0;        // ray gun ammo
     signed char lives = 0;
     bool HasPogo = false;
@@ -42,5 +45,8 @@ struct stInventory
     void deserialize(GsKit::ptree &node);
 
 };
+
+// Paso LNX2: Windows and Linux players must understand each other
+static_assert(sizeof(stInventory) == 52, "stInventory travels over the network: its size must be the same everywhere");
 
 #endif /* inventory_h */

@@ -11,14 +11,15 @@
 #define ITEMSGALAXY_H_
 
 #include <base/interface/property_tree/property_tree.h>
+#include <cstdint>
 #include <string>
 
 struct stItemGalaxy
 {
 
     signed char m_lifes;
-    unsigned long  m_points;
-    unsigned long m_lifeAt;
+    uint32_t m_points;
+    uint32_t m_lifeAt;
     int m_drops;
     int m_bullets;
 

@@ -301,7 +301,7 @@ static void HUD_DrawStrip()
 const int EFFECT_TIME = 10;
 const int EFFECT_SPEED = 10;
 
-CHUD::CHUD(unsigned long &score, signed char &lives,
+CHUD::CHUD(uint32_t &score, signed char &lives,
            signed int &charges, const int playerIdx,
            const int spriteVar) :
 m_score(score),

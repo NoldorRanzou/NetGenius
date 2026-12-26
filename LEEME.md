@@ -17,7 +17,7 @@ Keen Dreams no tiene multijugador.
 
 ## Qué necesitas
 
-1. Windows 10 u 11 de 64 bits.
+1. Windows 10 u 11 de 64 bits, o Linux (mira [Linux](#linux-beta)).
 2. Los archivos del juego. **NetGenius no incluye ningún Commander Keen.**
    - Keen 1 y Keen 4 tienen versiones shareware gratuitas.
    - Keen 2, 3, 5 y 6 son comerciales: necesitas tu propia copia.
@@ -28,6 +28,18 @@ Keen Dreams no tiene multijugador.
 2. Abre `NetGenius.exe` una vez y ciérralo. Eso crea `Documentos\NetGenius`.
 3. Pon cada juego en su propia carpeta dentro de `Documentos\NetGenius\games`, por ejemplo `Documentos\NetGenius\games\keen1` y `Documentos\NetGenius\games\keen4`.
 4. Abre NetGenius otra vez. Tus juegos aparecen en la lista.
+
+## Linux (beta)
+
+Necesitas un PC de 64 bits (x86_64) con Ubuntu 22.04, Debian 12 o algo más nuevo. Los jugadores de Linux y de Windows pueden jugar juntos.
+
+1. Descarga `NetGenius-1.0-linux.tar.gz` desde la página **Releases** y extráelo: `tar xzf NetGenius-1.0-linux.tar.gz`. Ya trae las bibliotecas que necesita.
+2. Abre `./NetGenius` una vez y ciérralo. Eso crea la carpeta `NetGenius` en tu carpeta personal.
+3. Pon cada juego en su propia carpeta dentro de `~/NetGenius/games`, por ejemplo `~/NetGenius/games/keen1`.
+
+El resto de esta guía es igual, con archivos `.sh` en vez de `.bat`: `./connect.sh`, `./spectate.sh`, `./host.sh` y `./startserver.sh`, que también funciona en un servidor sin pantalla. Abre `./add-to-menu.sh` si quieres tener NetGenius en tu menú de programas.
+
+En Linux, NetGenius te avisa cuando hay una versión nueva, pero la descargas tú.
 
 ## Jugar online
 

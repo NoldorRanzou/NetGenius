@@ -12,6 +12,7 @@
 #ifndef CHUD_H_
 #define CHUD_H_
 
+#include <cstdint>
 #include <string>
 #include <functional>
 #include <memory>
@@ -22,7 +23,7 @@
 class CHUD
 {
 public:
-    CHUD(unsigned long &score,
+    CHUD(uint32_t &score,
          signed char &lives,
          signed int &charges,
          const int playerIdx, const int spriteVar); // TODO: Must be removed later and replaced by a reference
@@ -57,7 +58,7 @@ private:
 
     GsRect<uint16_t> mRenderRect;
 
-	unsigned long &m_score;
+	uint32_t &m_score;
 	signed char &mLives;
 	signed int &m_charges;
 

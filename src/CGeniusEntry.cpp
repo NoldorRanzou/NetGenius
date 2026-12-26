@@ -27,6 +27,30 @@ void switch_exit();
 
 #include <base/audio/Audio.h>
 #include <cstdlib>
+#if defined(__linux__) && !defined(ANDROID)
+#include <unistd.h>   // Paso LNX1: chdir, _exit
+#include <cstdio>
+
+// Paso LNX1: like on Windows, the files of NetGenius (global, server.cfg, playername.txt...)
+// are next to the program, also when it is started from another folder.
+// It runs before everything else, because some of those files (like the player's name)
+// are read before main starts.
+__attribute__((constructor(101))) static void GoToProgramFolder()
+{
+    char path[4096];
+    const ssize_t len = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if(len <= 0)
+        return;
+    path[len] = 0;
+    char *slash = path;
+    for(char *c = path; *c; c++)
+        if(*c == '/')
+            slash = c;
+    *slash = 0;
+    if(chdir(path[0] ? path : "/") != 0)
+        std::fprintf(stderr, "Could not go to the folder of NetGenius\n");
+}
+#endif
 
 /**
  * @brief registerEvents Register all events, which are
@@ -108,6 +132,16 @@ int CommanderGenius_Run(int argc, char *argv[])
         warnings << "Binary-argument not given, assuming current dir" << endl;
         binary_dir = ".";
     }
+
+#if defined(__linux__) && !defined(ANDROID)
+    // Paso LNX1: GoToProgramFolder already went to the folder of the program
+    binary_dir = ".";
+
+    // A rented server has no screen: draw nowhere
+    for(int i = 1; i < argc; i++)
+        if(std::string(argv[i]) == "-dedicated" && !getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY"))
+            setenv("SDL_VIDEODRIVER", "dummy", 0);
+#endif
 
     SetBinaryDir( GetAbsolutePath(binary_dir) );
 
@@ -323,6 +357,15 @@ int CommanderGenius_Run(int argc, char *argv[])
     CrashHandler::uninit();
 
     Update_FinishOnExit();   // Paso UPD3: nothing else is running now
+
+#if defined(__linux__) && !defined(ANDROID)
+    // Paso LNX1: everything is saved. Leave at once, because the helper threads are still
+    // alive: the console one makes a normal exit wait for one more Enter, and the network
+    // one crashes when SDL is unloaded under it.
+    std::fflush(stdout);
+    std::fflush(stderr);
+    _exit(0);
+#endif
     return 0;
 }
 

@@ -99,7 +99,9 @@ bool CVideoDriver::init()
 {
     mVidConfig.reset();
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_AUDIO) < 0)
+    // Paso LNX1: without a sound card the game can still be played: only the picture is a must
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_AUDIO) < 0 &&
+        SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0)
     {
         gLogging.textOut(FONTCOLORS::RED, "Could not initialize SDL: %s<br>", SDL_GetError());
         return false;
