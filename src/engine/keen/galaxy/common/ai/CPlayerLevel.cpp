@@ -924,8 +924,9 @@ bool CPlayerLevel::checkandtriggerforCliffHanging()
 
     if( mPlaycontrol[PA_X]<0 && blockedl )
     {
-        const int xLeft = (getXLeftPos()>>CSF)-1;
-        const int xMid = (getXMidPos()>>CSF)-1;
+        // Paso HNG1: the column of the wall. Against a wall on the left, Keen is already a hair inside its tile,
+        // so "the tile of his left side, minus one" was the one behind it, and he did not hold on to many corners
+        const int xLeft = (getXLeftPos()-(2<<STC))>>CSF;
 
         bool check_block = false;
         for(int i=1 ; i<3 ; i++)
@@ -933,10 +934,6 @@ bool CPlayerLevel::checkandtriggerforCliffHanging()
             const auto left = mpMap->at(xLeft, yUp-i);
             check_block |= TileProperty[left].bup;
             check_block |= TileProperty[left].bright;
-
-            const auto middle = mpMap->at(xMid, yUp-i);
-            check_block |= TileProperty[middle].bup;
-            check_block |= TileProperty[middle].bright;
         }
 
         const auto mapLowerOff = mpMap->at(xLeft, yUp);
@@ -975,6 +972,7 @@ bool CPlayerLevel::checkandtriggerforCliffHanging()
             xinertia = 0;
             yinertia = 0;
             m_hangtime = MAX_CLIFFHANG_TIME;
+            mHangEdgeX = (xLeft+1)<<CSF;   // Paso HNG1
             return true;
         }
     }
@@ -1115,6 +1113,10 @@ void CPlayerLevel::processCliffClimbingUp()
             int yPos = getYPosition();
 
             mTarget.x = getXMidPos() + xMove;
+            // Paso HNG1: with some pictures of Keen he stopped next to the floor and fell down again
+            if(mHangEdgeX > 0)
+                mTarget.x = std::min(int(mTarget.x), mHangEdgeX - (6<<STC));
+            mHangEdgeX = 0;
             mTarget.y = ((yPos>>CSF)<<CSF);
 
             int block = TileProperty[mpMap->at((mTarget.x>>CSF), (mTarget.y>>CSF))].bup;

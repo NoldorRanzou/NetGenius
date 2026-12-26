@@ -858,6 +858,23 @@ void CInput::readNewEvent()
                 }
             break;
 
+            case SDL_KEYUP:
+                // Paso KEY1: Left Alt pressed and released alone (without Backspace): it is the key he wants
+                // (without the focus the window was left with Alt + Tab: that is not a choice)
+                if(mRemovalRunning && Event.key.keysym.sym == removeEvSym1)
+                {
+                    mRemovalRunning = false;
+                    if(SDL_GetKeyboardFocus() == nullptr)
+                        break;
+                    readInput.joyeventtype = (unsigned int)EType::KEYBOARD;
+                    readInput.keysym = removeEvSym1;
+                    gLogging << "Set "
+                             << getEventNameOneCmd(readInput)
+                             << CLogFile::endl;
+                    remapper.mappingInput = false;
+                }
+                break;
+
             case SDL_JOYAXISMOTION:
 
             // Paso PAD1: a trigger at rest is at the bottom: wait until it is really pressed.
