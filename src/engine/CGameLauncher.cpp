@@ -262,7 +262,6 @@ bool GameLauncher::setupMenu()
     std::shared_ptr<CGUIBanner> guiBanner;
     mLauncherDialog.passTagToRef("GUIBannerText", guiBanner);
 
-    #define NETGENIUS_VERSION "1.0"  // Paso 508: NetGenius version (change it on each release)
     guiBanner->setText("NetGenius " NETGENIUS_VERSION "\n"
                        "by Noldor Ranzou\n"
                        "based on Commander Genius " CGVERSION "\n");

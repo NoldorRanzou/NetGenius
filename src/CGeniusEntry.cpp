@@ -127,7 +127,6 @@ int CommanderGenius_Run(int argc, char *argv[])
     bool enableLogfile;
     gSettings.loadGenerals(enableLogfile);
 
-    #define NETGENIUS_VERSION "1.0"  // Paso 508b: keep it the same as in CGameLauncher.cpp
     if( !gLogging.initLogSystem("NGLog.html", appName, NETGENIUS_VERSION " (Commander Genius " CGVERSION ")", enableLogfile) )
     {
         errors << "Not even able to create \"NGLog.html\"." << endl;
