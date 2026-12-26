@@ -32,7 +32,8 @@ protected:
      *                       and clicks on "ok"
      * @param text
      */
-    void showMessageBox(const std::string &text);
+    void showMessageBox(const std::string &text,
+                        const std::string &buttonText = "Ok");
 
     /**
      * @brief mpMsgDialog

@@ -76,6 +76,12 @@ public:
     int getChosengame()
     { return mChosenGame; }
 
+    /**
+     * @brief showUpdateBox  Paso UPD2: tells that there is a newer NetGenius
+     */
+    void showUpdateBox(const std::string &version);
+    std::string updateButtonText();
+
     bool setChosenGame(const int chosengame);
     bool waschosen(){ return (mChosenGame>=0); }
     void letchooseagain()
@@ -114,6 +120,7 @@ private:
     GsSurface mMouseTouchCurSfc;
 
     std::shared_ptr<GsButton> mpPlusMorebutton;
+    std::shared_ptr<GsButton> mpUpdateButton;   // Paso UPD2: "Check for updates"
 
     // This dialog is used for some messages serving as some sort of feedback
     CResourceLoaderBackground mGameScanner;

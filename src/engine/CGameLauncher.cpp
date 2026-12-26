@@ -6,6 +6,8 @@
  */
 
 #include "CGameLauncher.h"
+#include "updatecheck.h"   // Paso UPD2
+#include "updateinstall.h" // Paso UPD3
 #include <base/GsLogging.h>
 #include <base/video/CVideoDriver.h>
 #include <base/CInput.h>
@@ -58,6 +60,7 @@ extern bool gNetGameReady;  // Paso 91b: lives in NetTest.cpp
 int NetTest_GetClientStatus();          // Paso 187b: lives in NetTest.cpp
 std::string NetTest_GetRejectReason();  // Paso 187b
 void NetTest_StopClient();              // Paso 187b
+bool NetTest_IsOffline();               // Paso UPD2: lives in NetTest.cpp
 std::string NetTest_GetCfgGame();       // Paso 115d: lives in NetTest.cpp
 static std::string sNetAutoLaunched;  // Paso 89: server game we auto started, like "1|keen1dm" ("" = none)
 void NetTest_DownloadServerFolder();     // Paso 412b: lives in NetTest.cpp
@@ -75,7 +78,9 @@ mGameScanner()
 {}
 
 GameLauncher::~GameLauncher()
-{}
+{
+    Update_Cancel();   // Paso UPD2
+}
 
 struct ExecutableListFiller
 {
@@ -265,6 +270,22 @@ bool GameLauncher::setupMenu()
     guiBanner->setText("NetGenius " NETGENIUS_VERSION "\n"
                        "by Noldor Ranzou\n"
                        "based on Commander Genius " CGVERSION "\n");
+
+#ifdef DOWNLOADER
+    // Paso UPD2: the option to get new versions. Added last: the numbers used in setSelection stay the same
+    mpUpdateButton = mLauncherDialog.add(
+                new GsButton(updateButtonText(),
+                             GsRect<float>(0.55f, 0.61f, 0.40f, 0.045f),
+                             [this]()
+                             {
+                                 Update_SetEnabled(!Update_IsEnabled());
+                                 if(!Update_IsEnabled())
+                                     Update_Cancel();
+                                 mpUpdateButton->setText(updateButtonText());
+                             },
+                             -1, GsColor(0xD0, 0xD0, 0xD0)));
+    mpUpdateButton->enableBorder(false);
+#endif // DOWNLOADER
 
     if(!gamesDetected)
     {
@@ -601,6 +622,7 @@ bool GameLauncher::start()
 {
     // CRC init when Launcher starts.
     crc32_init();
+    Update_Prepare();   // Paso UPD2
     
     // Paso 91b: we are in the game selector: no game is ready (the server tells the clients)
     gNetGameReady = false;
@@ -750,6 +772,37 @@ void GameLauncher::setupModsDialog()
                                      new GMPatchSelected() ));
 }
 
+
+
+// Paso UPD2: the option of the game list. While a new version is coming it shows how much is left
+std::string GameLauncher::updateButtonText()
+{
+    const std::string status = Update_GetStatus();
+    if(!status.empty())
+        return "[X] " + status;
+    return Update_IsEnabled() ? "[X] Automatic updates" : "[ ] Automatic updates";
+}
+
+
+// Paso UPD2: there is a newer NetGenius: the player decides
+void GameLauncher::showUpdateBox(const std::string &version)
+{
+    showMessageBox("NetGenius " + version + " is available!\n"
+                   "You have version " NETGENIUS_VERSION ".\n"
+                   "\n"
+                   "To play online, everybody should\n"
+                   "have the same version.",
+                   "Later");
+
+    mpMsgDialog->add(new GsButton("Download page",
+                                  GsRect<float>(0.25f, 0.60f, 0.5f, 0.10f),
+                                  [this]()
+                                  {
+                                      if(SDL_OpenURL(Update_PageUrl().c_str()) != 0)
+                                          gLogging.ftextOut("Could not open the browser: %s<br>", SDL_GetError());
+                                      mpMsgDialog = nullptr;
+                                  }));
+}
 
 
 bool GameLauncher::setChosenGame(const int chosengame)
@@ -1091,6 +1144,35 @@ void GameLauncher::ponder(const float deltaT)
             NetTest_StopClient();  // Hang up: there is no game to join
             gLogging.textOut("[NET] Refused by server: " + why + "\n");
             showMessageBox("REJECTED BY SERVER:\n" + why);
+            return;
+        }
+    }
+
+    // Paso UPD2: look for a new version, but never when we are here only to join or to run a server
+    if(mChosenGame < 0 && NetTest_IsOffline())
+    {
+        Update_Start();
+        if(mpUpdateButton)
+            mpUpdateButton->setText(updateButtonText());   // it also shows the download
+
+        // Paso UPD3: downloaded: close, install and open again
+        if(Update_IsReady())
+        {
+            Update_OpenAgain();
+            mMustquit = true;
+            gEventManager.add( new GMQuit() );
+            return;
+        }
+
+        std::string version;
+        if(Update_TakeInstalled(version))
+        {
+            showMessageBox("NetGenius was updated to version " + version + ".");
+            return;
+        }
+        if(Update_IsEnabled() && Update_TakeNews(version))
+        {
+            showUpdateBox(version);
             return;
         }
     }

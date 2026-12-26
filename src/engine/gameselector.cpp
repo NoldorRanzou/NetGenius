@@ -7,7 +7,8 @@
 GameSelector::GameSelector()
 {}
 
-void GameSelector::showMessageBox(const std::string &text)
+void GameSelector::showMessageBox(const std::string &text,
+                                  const std::string &buttonText)
 {
     std::vector<std::string> strVec = explode(text, "\n");
 
@@ -25,7 +26,7 @@ void GameSelector::showMessageBox(const std::string &text)
     }
 
     auto pOkButton = mpMsgDialog->add(
-                        new GsButton("Ok",
+                        new GsButton(buttonText,
                                    GsRect<float>(0.4f, 0.80f,
                                                  0.2f, 0.15f),
                                    [&]()

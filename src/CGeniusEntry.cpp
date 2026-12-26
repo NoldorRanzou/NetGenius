@@ -1,5 +1,6 @@
 
 #include "../version.h"
+#include "engine/updateinstall.h"   // Paso UPD3
 #include "engine/core/CSettings.h"
 #include <base/video/CVideoDriver.h>
 #include <base/interface/MathLib.h>
@@ -320,6 +321,8 @@ int CommanderGenius_Run(int argc, char *argv[])
     switch_exit();
 #endif
     CrashHandler::uninit();
+
+    Update_FinishOnExit();   // Paso UPD3: nothing else is running now
     return 0;
 }
 
