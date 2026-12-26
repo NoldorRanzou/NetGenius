@@ -40,6 +40,7 @@ Necesitas la misma carpeta de juego que quien creó la sala. Si no la tienes, Ne
 | Game Folder | Quien crea la sala | Juego o pack de mapas |
 | Dedicated Server | Quien crea la sala | Solo abre el servidor y no juega. Hay que llenar Game Folder |
 | Votes | Quien crea la sala | Permite votar con `!vote`. **Márcala si quieres votaciones** |
+| Run | Quien crea la sala | La tecla RUN (Shift izquierdo) funciona para todos. Sin marcar, nadie puede correr |
 | Max Ping | Quien crea la sala | Expulsa a quien supere ese ping, 0 = sin límite |
 | Levels | Quien crea la sala, Deathmatch | Primer nivel y ciclo de mapas, por ejemplo `1,2,3` |
 | Kills, Minutes | Quien crea la sala, Deathmatch | Límites de cada ronda, 0 = sin límite |

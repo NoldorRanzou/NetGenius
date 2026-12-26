@@ -40,6 +40,7 @@ You need the same game folder as the host. If you do not have it, NetGenius can 
 | Game Folder | Host | Game or map pack to play |
 | Dedicated Server | Host | The host only runs the server and does not play. Fill in Game Folder |
 | Votes | Host | Lets players vote with `!vote`. **Tick it if you want votes** |
+| Run | Host | The RUN key (Left Shift) works for everybody. Off = nobody can run |
 | Max Ping | Host | Kicks players above this ping, 0 = no limit |
 | Levels | Host, Deathmatch | First level and map cycle, for example `1,2,3` |
 | Kills, Minutes | Host, Deathmatch | Limits of each round, 0 = no limit |
