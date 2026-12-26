@@ -331,6 +331,7 @@ private:
 
     bool m_EnterDoorAttempt = false;
     int m_hangtime = 0;
+    int mHangEdgeX = 0;   // Paso HNG1: right side of the wall he holds on to (looking left), 0 = none
     int mPoleGrabTime = 0;
     int mPoleShotTime = 0;   // Paso POLE1: frames that Keen still waits on the pole after a shot
 
