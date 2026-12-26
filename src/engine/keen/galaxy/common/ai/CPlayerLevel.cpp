@@ -83,6 +83,8 @@ static bool IsNetCopy(const int idx)
     return (idx != 0 || NetTest_IsDedicated()) && NetTest_GetPlayerPing(idx) >= 0;
 }
 
+void NetSwitch_Tell();   // Paso BRG1: lives in CMapPlayGalaxy.cpp
+
 // Paso K6-1: Server: the big switch that is being used now was hit by a client on his PC
 static bool sSwitchFromNet = false;
 
@@ -1769,6 +1771,9 @@ bool CPlayerLevel::verifySwitches()
       else if ((mPlayerIdx != 0 || NetTest_IsDedicated()) && NetTest_GetPlayerPing(mPlayerIdx) >= 0)
           return true;
 
+      NetOwnTiles own(*mpMap);   // Paso BRG1
+      NetSwitch_Tell();
+
       playSound( GameSound::GUN_CLICK );
 
       const int newtile = switchPartnerTile(Tile, int(tile_no));   // Paso K23-0
@@ -2033,6 +2038,7 @@ void CPlayerLevel::processSliding()
 
                 if(flag >= 7 && flag <= 10)
                 {
+                    NetOwnTiles own(*mpMap);   // Paso BRG1: the holder of the gem
                     mpMap->setTile(x>>CSF, y>>CSF, tile_no+18, true, 1);
                     mPlacingGem = false;
                     playSound( GameSound::DOOR_OPEN );
@@ -2444,6 +2450,9 @@ void CPlayerLevel::openDoorsTile()
     Uint32 newX = targetXY >> 8;
     Uint32 newY = targetXY & 0xFF;
     Uint32 tileno, next_tileno;
+
+    NetOwnTiles own(*mpMap);   // Paso BRG1
+    NetSwitch_Tell();
 
     while(1)
     {
@@ -3095,6 +3104,7 @@ void CPlayerLevel::process()
     {
         const auto presses = sNetSwitches;
         sNetSwitches.clear();
+        NetSwitch_Tell();   // Paso BRG1: before, the others saw the bridge move up to 1 second later
         std::vector<CTileProperties> &Tile = gBehaviorEngine.getTileProperties(1);
         for (const auto &press : presses)
         {
@@ -3555,6 +3565,8 @@ void CPlayerLevel::TurnGiantSwitchOff(const int x, const int y)
             return;
         NetTest_SendGemPlaced(x, y);   // (does nothing if we are not a client)
     }
+    NetOwnTiles own(*mpMap);   // Paso BRG1
+    NetSwitch_Tell();
 
     for(int i=-1 ; i<=0 ; i++)
     {
@@ -3609,6 +3621,8 @@ void CPlayerLevel::TurnGiantSwitchOn(const int x, const int y)
             return;
         NetTest_SendGemPlaced(x, y);   // (does nothing if we are not a client)
     }
+    NetOwnTiles own(*mpMap);   // Paso BRG1
+    NetSwitch_Tell();
 
     playSound( GameSound::GUN_CLICK );
 

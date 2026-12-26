@@ -39,6 +39,7 @@ bool CMap::setupEmptyDataPlanes(const unsigned int numScrollingPlanes,
     m_width = width;
     m_height = height;
     mNetTileChanges.clear();  // NetGenius K4-22: new level, no changes yet
+    mNetOwnTiles.clear();     // Paso BRG1
 
     mScrollingPlanes.clear();
 
@@ -339,6 +340,8 @@ bool CMap::setInfoTile(const GsVec2D<Uint32> pos,
         return false;
 
     mInfoPlane.setMapDataAt(tile, pos.x, pos.y);
+    if (mNetOwnNow)   // Paso BRG1: the marks of the platforms
+        mNetOwnTiles[(Uint32(2) << 28) | (pos.y << 14) | pos.x] = SDL_GetTicks();
     return true;
 }
 
@@ -350,6 +353,8 @@ bool CMap::setTile(const Uint16 x, const Uint16 y,
         assert(mScrollingPlanes.size() > plane);
         mScrollingPlanes[plane].setMapDataAt(t, x, y);
         mNetTileChanges[(Uint32(plane) << 28) | (Uint32(y) << 14) | Uint32(x)] = t;  // NetGenius K4-22
+        if (mNetOwnNow)   // Paso BRG1
+            mNetOwnTiles[(Uint32(plane) << 28) | (Uint32(y) << 14) | Uint32(x)] = SDL_GetTicks();
         return true;
     }
     else
