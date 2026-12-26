@@ -765,6 +765,13 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
     }
 
     // Check if the engine need to be paused
+    // Paso OFF1: without network nobody is a spectator
+    if (!NetTest_IsOnline())
+    {
+        sNetSpecFollow = -1;
+        sNetSpecFree = false;
+    }
+
     // Paso STA1: online the game never stops for the others, so our Keen goes on behind the status screen too
     if (!NetTest_IsOnline())
     {
