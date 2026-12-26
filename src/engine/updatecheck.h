@@ -3,10 +3,11 @@
 
 #include <string>
 
-// Paso UPD2: asks GitHub, in the background, if there is a newer NetGenius
+// Paso UPD2: asks GitHub, in the background, if there is a newer NetGenius.
+// Paso UPD3: downloads it too, and it is installed when NetGenius closes (see updateinstall.h)
 
 /**
- * @brief Update_IsEnabled  The "Check for updates" option of the game list (kept in checkupdates.txt, on by default)
+ * @brief Update_IsEnabled  The "Automatic updates" option of the game list (kept in checkupdates.txt, on by default)
  */
 bool Update_IsEnabled();
 void Update_SetEnabled(const bool enabled);
@@ -28,7 +29,22 @@ void Update_Start();
 void Update_Cancel();
 
 /**
- * @brief Update_TakeNews  True only once, when there is a newer version
+ * @brief Update_IsReady  The new version is downloaded: NetGenius should close and open again to install it
+ */
+bool Update_IsReady();
+
+/**
+ * @brief Update_GetStatus  Text of the download for the screen, "" = there is none
+ */
+std::string Update_GetStatus();
+
+/**
+ * @brief Update_TakeInstalled  True only once, after an update: the version that was installed
+ */
+bool Update_TakeInstalled(std::string &version);
+
+/**
+ * @brief Update_TakeNews  True only once, when there is a newer version that could not be installed by itself
  * @param version          Its number, for example "1.1"
  */
 bool Update_TakeNews(std::string &version);

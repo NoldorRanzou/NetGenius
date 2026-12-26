@@ -30,13 +30,15 @@ set(CXXSRC CGameLauncher.cpp
            downloadgui.cpp
            gamedownloader.cpp
            gameselector.cpp
-           updatecheck.cpp)
+           updatecheck.cpp
+           updateinstall.cpp)
 
 set(HSRC CGameLauncher.h
          downloadgui.h
          gamedownloader.h
          gameselector.h
-         updatecheck.h)
+         updatecheck.h
+         updateinstall.h)
 
 add_library(engine STATIC ${CXXSRC}
                           ${HSRC}
@@ -109,7 +111,10 @@ if(BUILD_COSMOS)
     target_link_libraries(engine cosmos_engine)
 endif(BUILD_COSMOS)
 
+# Paso UPD3: to unpack the updates
+find_package(ZLIB REQUIRED)
 target_link_libraries(engine
+                      ZLIB::ZLIB
                       cg_dialog
                       unzip
                       depklite)

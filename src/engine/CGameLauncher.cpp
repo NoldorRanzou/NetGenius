@@ -7,6 +7,7 @@
 
 #include "CGameLauncher.h"
 #include "updatecheck.h"   // Paso UPD2
+#include "updateinstall.h" // Paso UPD3
 #include <base/GsLogging.h>
 #include <base/video/CVideoDriver.h>
 #include <base/CInput.h>
@@ -271,17 +272,16 @@ bool GameLauncher::setupMenu()
                        "based on Commander Genius " CGVERSION "\n");
 
 #ifdef DOWNLOADER
-    // Paso UPD2: the option to look for new versions. Added last: the numbers used in setSelection stay the same
-    const auto updateText = []() -> std::string
-    {   return Update_IsEnabled() ? "[X] Check for updates" : "[ ] Check for updates";   };
-
+    // Paso UPD2: the option to get new versions. Added last: the numbers used in setSelection stay the same
     mpUpdateButton = mLauncherDialog.add(
-                new GsButton(updateText(),
+                new GsButton(updateButtonText(),
                              GsRect<float>(0.55f, 0.61f, 0.40f, 0.045f),
-                             [this, updateText]()
+                             [this]()
                              {
                                  Update_SetEnabled(!Update_IsEnabled());
-                                 mpUpdateButton->setText(updateText());
+                                 if(!Update_IsEnabled())
+                                     Update_Cancel();
+                                 mpUpdateButton->setText(updateButtonText());
                              },
                              -1, GsColor(0xD0, 0xD0, 0xD0)));
     mpUpdateButton->enableBorder(false);
@@ -774,6 +774,16 @@ void GameLauncher::setupModsDialog()
 
 
 
+// Paso UPD2: the option of the game list. While a new version is coming it shows how much is left
+std::string GameLauncher::updateButtonText()
+{
+    const std::string status = Update_GetStatus();
+    if(!status.empty())
+        return "[X] " + status;
+    return Update_IsEnabled() ? "[X] Automatic updates" : "[ ] Automatic updates";
+}
+
+
 // Paso UPD2: there is a newer NetGenius: the player decides
 void GameLauncher::showUpdateBox(const std::string &version)
 {
@@ -1142,8 +1152,24 @@ void GameLauncher::ponder(const float deltaT)
     if(mChosenGame < 0 && NetTest_IsOffline())
     {
         Update_Start();
+        if(mpUpdateButton)
+            mpUpdateButton->setText(updateButtonText());   // it also shows the download
+
+        // Paso UPD3: downloaded: close, install and open again
+        if(Update_IsReady())
+        {
+            Update_OpenAgain();
+            mMustquit = true;
+            gEventManager.add( new GMQuit() );
+            return;
+        }
 
         std::string version;
+        if(Update_TakeInstalled(version))
+        {
+            showMessageBox("NetGenius was updated to version " + version + ".");
+            return;
+        }
         if(Update_IsEnabled() && Update_TakeNews(version))
         {
             showUpdateBox(version);

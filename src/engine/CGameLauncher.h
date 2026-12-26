@@ -80,6 +80,7 @@ public:
      * @brief showUpdateBox  Paso UPD2: tells that there is a newer NetGenius
      */
     void showUpdateBox(const std::string &version);
+    std::string updateButtonText();
 
     bool setChosenGame(const int chosengame);
     bool waschosen(){ return (mChosenGame>=0); }
