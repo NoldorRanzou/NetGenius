@@ -15,9 +15,13 @@
 #include <widgets/GsTextSelectionList.h>
 #include <widgets/GsProgressbar.h>
 
+#include <memory>
+
 class DownloadGui: public GameSelector
 {
 public:
+
+    ~DownloadGui() override;
 
     /**
      * @brief start Usually this is started before anything else but still after the construction.
@@ -94,16 +98,19 @@ private:
     // It gets controlled from the Downloader for user feedback
     std::shared_ptr<GsButton> mpPlusMorebutton;
 
-    int mDownloadProgress = 0;
-    int mDownloadErrorCode = 0;
-    bool mCancelDownload = false;
+    // Paso CRS1: what the download threads write. They can end after this window is gone
+    // (we already are in a game), so the memory belongs to both.
+    struct DownloadState
+    {
+        int progress = 0;
+        int errorCode = 0;
+        bool cancel = false;
+    };
+    std::shared_ptr<DownloadState> mpGameState = std::make_shared<DownloadState>();
+    std::shared_ptr<DownloadState> mpCatalogState = std::make_shared<DownloadState>();
 
     std::shared_ptr<ThreadPoolItem> mpGameDownloadThread;
     std::shared_ptr<ThreadPoolItem> mpCatalogDownloadThread;
-
-    int m_DownloadProgress = 0;
-    int m_DownloadProgressError = 0;
-    bool m_DownloadCancel = false;
 
     bool mFinishedDownload = true;
     bool mDownloading = false;

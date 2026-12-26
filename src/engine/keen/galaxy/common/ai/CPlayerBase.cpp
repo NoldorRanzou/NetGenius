@@ -22,6 +22,8 @@ int NetTest_GetServerStartResult();  // Paso K4-33
 int NetTest_GetMySlot();             // Paso K4-33
 bool NetDM_IsShielded(int idx);      // Paso K4-48d2: lives in CMapPlayGalaxy.cpp
 bool Cheat_God(int p);               // Paso K4-44b: lives in NetTest.cpp
+bool Opt_Run();                  // Paso RUN1: lives in NetTest.cpp
+bool NetTest_IsOnline();         // Paso RUN1: lives in NetTest.cpp
 bool Opt_TwoButtonFire(int p);   // Paso OPT1: lives in NetTest.cpp
 bool Opt_MyStick(int p, int command, bool negative, int &value);   // Paso OPT1
 // Paso K4-59b: Deathmatch: point items give health instead of points. False = not Deathmatch (give the points)
@@ -406,7 +408,8 @@ void CPlayerBase::processInput()
 {
     // If player has the camlead, he can also reassign the input
     // by pressing Shift+Number
-    if(mPlayerNum == m_camera.getLead() && gBehaviorEngine.numPlayers() > 1)
+    // Paso RUN1: not online: there Shift is the RUN key and every player has his own keyboard
+    if(mPlayerNum == m_camera.getLead() && gBehaviorEngine.numPlayers() > 1 && !NetTest_IsOnline())
     {
         if(gInput.getHoldedKey(KSHIFT))
         {
@@ -493,7 +496,7 @@ void CPlayerBase::processInput()
             gInput.getHoldedCommand(mPlayerCtrlNum, IC_POGO) ? 1 : 0;
 
     mPlaycontrol[PA_RUN]  =
-            gInput.getHoldedCommand(mPlayerCtrlNum, IC_RUN)  ? 1 : 0;
+            (Opt_Run() && gInput.getHoldedCommand(mPlayerCtrlNum, IC_RUN)) ? 1 : 0;   // Paso RUN1
 
     // The possibility to charge jumps.
     // This is mainly used for the pogo. it is limited to 50
@@ -588,6 +591,10 @@ void CPlayerBase::processLevelMiscFlagsCheck()
         }
     }
 
+
+    // Paso ITM3: a dying Keen flies through the level: he takes nothing any more
+    if (mDying || mIsDead)
+        return;
 
     // Paso ITM1: Client: only our own Keen takes the blocks here. The copies of the others (also the hidden ones
     // that nobody uses, waiting at the start of the map) took them again and again: the server says who took what

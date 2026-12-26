@@ -47,7 +47,7 @@ public:
     auto getMapDataAt(const int x,
                       const int y) const -> word
     {
-        if( x < mWidth && y < mHeight )
+        if( x >= 0 && y >= 0 && x < mWidth && y < mHeight )   // Paso CRS2: a dying Keen can leave the map
         {
             return mDataVec[size_t(y*mWidth+x)];
         }
@@ -65,7 +65,10 @@ public:
                       const int x,
                       const int y) -> void
     {
-        mDataVec[size_t(y*mWidth+x)] = t;
+        if( x >= 0 && y >= 0 && x < mWidth && y < mHeight )   // Paso CRS2
+        {
+            mDataVec[size_t(y*mWidth+x)] = t;
+        }
     }
 
     /**

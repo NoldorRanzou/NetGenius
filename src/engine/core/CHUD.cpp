@@ -20,8 +20,7 @@ extern bool DEATHMATCH;  // Paso 139: lives in CPlayGameLevel.cpp
 extern int gDMLives;     // Paso 139: lives in CPlayGameLevel.cpp
 std::string NetTest_GetPlayerName(int slot);  // Paso 61: lives in NetTest.cpp
 int NetTest_GetPlayerPing(int slot);  // Paso 133: lives in NetTest.cpp
-int NetTest_GetChatCount();  // Paso 204: lives in NetTest.cpp
-bool NetTest_GetChatLine(int i, std::string& text, Uint32& ageMs);  // Paso 204: lives in NetTest.cpp
+bool NetTest_GetChatNow(std::string& text);  // Paso CHA1: lives in NetTest.cpp
 bool Chat_IsTyping();  // Paso 205: lives in CInput.cpp
 bool Input_IsScoreboardHeld();  // Paso TAB5: lives in CInput.cpp
 bool Chat_IsTeamMode();  // Paso 218: lives in CInput.cpp
@@ -30,6 +29,8 @@ void NetTest_Notice(const std::string& text);  // Paso 209: lives in NetTest.cpp
 extern bool gTeams;                   // Paso 311: lives in CPlayGameLevel.cpp
 int NetTest_GetPlayerTeam(int slot);  // Paso 311: lives in NetTest.cpp
 bool NetTest_IsSpectator();  // Paso 179b: lives in NetTest.cpp
+bool NetSpec_IsWatching();   // Paso CHA1: lives in CMapPlayGalaxy.cpp
+bool Vort_IsWatching();      // Paso CHA1: lives in CPlayGameVorticon.cpp
 bool Vort_HostIsOut();       // Paso LIV1: lives in CPlayGameVorticon.cpp
 static bool HUD_OnlyWatching() { return NetTest_IsSpectator() || Vort_HostIsOut(); }   // Paso LIV1: no box of its own
 int NetTest_GetSpectatorCount();  // Paso 180d: lives in NetTest.cpp
@@ -70,6 +71,26 @@ static void HUD_DrawObituaries(GsWeakSurface &blit, GsFontLegacy &font, int y)
         font.drawFont(blit, text, x, y, false);
         y += rowH;
     }
+}
+
+// Paso CHA1: the last chat message, in one line, like the games of the Build engine.
+// "y" is the last row of the screen: if we are typing or watching, that row is taken and the message goes above it
+static void HUD_DrawChat(GsWeakSurface &blit, GsFontLegacy &font, int y, const int rowH)
+{
+    std::string text;
+    if (!NetTest_GetChatNow(text))
+        return;
+    const bool watching = (gBehaviorEngine.getEpisode() >= 4) ? NetSpec_IsWatching() : Vort_IsWatching();
+    if (Chat_IsTyping() || watching)
+        y -= rowH + 2;
+    SDL_Surface *screen = gVideoDriver.getBlitSurface();
+    SDL_Rect strip;   // black strip behind the letters, so they can be read
+    strip.x = 2;
+    strip.y = y - 1;
+    strip.w = (Uint16)(font.calcPixelTextWidth(text) + 4);
+    strip.h = (Uint16)rowH;
+    SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
+    font.drawFont(blit, text, 4, y, false);
 }
 
 // Paso 311: which color a player's Keen uses (same rule as paso 310)
@@ -527,36 +548,8 @@ void CHUD::renderGalaxy()
     SDL_Surface *screen = gVideoDriver.getBlitSurface();
     const int rowH = Font.getPixelTextHeight() + 1;
 
-    // Lines younger than 8 seconds, at most 4 (newest first)
-    std::string lines[4];
-    int count = 0;
-    for(int i = NetTest_GetChatCount() - 1; i >= 0 && count < 4; i--)
-    {
-        std::string text;
-        Uint32 age = 0;
-        if(NetTest_GetChatLine(i, text, age) && age < 8000)
-            lines[count++] = text;
-    }
-
-    // Oldest on top, under the HUD box; long lines go on in rows of 39 letters
-    int y = finalRenderRect.pos.y + mRenderRect.dim.y + 2;
-    if(DEATHMATCH && !HUD_OnlyWatching())
-        y += 18;   // Paso K4-60b: the chat starts under the health and the bombs
-    for(int k = count - 1; k >= 0; k--)
-    {
-        for(size_t start = 0; start < lines[k].size(); start += 39)
-        {
-            const std::string part = lines[k].substr(start, 39);
-            SDL_Rect strip;  // Black strip behind the letters, so they can be read
-            strip.x = 2;
-            strip.y = y - 1;
-            strip.w = (Uint16)(Font.calcPixelTextWidth(part) + 4);
-            strip.h = (Uint16)rowH;
-            SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
-            Font.drawFont(weak, part, 4, y, false);
-            y += rowH;
-        }
-    }
+    // Paso CHA1: one chat line, at the bottom of the screen (above the one where we type)
+    HUD_DrawChat(weak, Font, screen->h - rowH - 4, rowH);
 
     // Paso K4-59a + K4-60b: Deathmatch: our health and our bombs, just under the HUD box
     if(DEATHMATCH && !HUD_ShowStrip() && mId >= 0 && mId < 8 && !HUD_OnlyWatching())
@@ -829,40 +822,13 @@ void CHUD::renderVorticon()
         }
     }
     
-    // Paso 204: chat messages under the HUD box (drawn once, by our own HUD)
+    // Paso 204: chat messages (drawn once, by our own HUD)
     if(mId == CCamera::getLead())
     {
-        // Pick the lines younger than 8 seconds, at most 4 (newest first)
-        std::string lines[4];
-        int count = 0;
-        for(int i = NetTest_GetChatCount() - 1; i >= 0 && count < 4; i--)
-        {
-            std::string text;
-            Uint32 age = 0;
-            if(NetTest_GetChatLine(i, text, age) && age < 8000)
-                lines[count++] = text;
-        }
-
-        // Draw them with the oldest on top; long lines go on in rows of 39 letters
         SDL_Surface *screen = gVideoDriver.getBlitSurface();
-        // Paso K23-3: in Deathmatch the bombs counter is under the box: the messages start below it
-        int y = finalRenderRect.pos.y + (DEATHMATCH ? mRenderRect.dim.y + 15 : 34);
-        for(int k = count - 1; k >= 0; k--)
-        {
-            for(size_t start = 0; start < lines[k].size(); start += 39)
-            {
-                const std::string part = lines[k].substr(start, 39);
-                SDL_Rect strip;  // Black strip behind the letters, so they can be read
-                strip.x = 2;
-                strip.y = y - 1;
-                strip.w = (Uint16)(part.size() * 8 + 4);
-                strip.h = 10;
-                SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
-                Font.drawFont(blit, part, 4, y, false);
-                y += 10;
-            }
-        }
-        
+        // Paso CHA1: one chat line, at the bottom of the screen (above the one where we type)
+        HUD_DrawChat(blit, Font, screen->h - 14, 10);
+
         // Paso K4-56b: obituaries, on the right, under the clock
         HUD_DrawObituaries(blit, Font, finalRenderRect.pos.y + 34);
 

@@ -94,6 +94,7 @@ static bool Net_WatchOnly()
 {
     return NetTest_IsSpectator() || NetTest_IsDedicated() || Vort_HostIsOut();
 }
+bool Vort_IsWatching() { return Net_WatchOnly(); }   // Paso CHA1: the last row of the screen is taken
 std::string NetTest_GetPlayerName(int slot);  // Paso 179: lives in NetTest.cpp
 void NetTest_GetRay(int i, int& x, int& y, int& sprite);
 void Chat_GameIsRunning();  // Paso 207: lives in CInput.cpp
@@ -844,7 +845,10 @@ void CPlayGameVorticon::_ponder(const float deltaT)
 
         // Paso K23-3: online host: the others keep playing while we read a message
         gHostReading = !mMessageBoxes.empty() && NetTest_GetServerStartResult() == 1;
-        if((mMessageBoxes.empty() || gHostReading) && !StatusScreenOpen())
+        // Paso STA1: online our Keen goes on behind the status screen
+        const bool mayPlay = mMessageBoxes.empty() || gHostReading;
+        const bool statusOpen = mayPlay && StatusScreenOpen();
+        if(mayPlay && (!statusOpen || NetTest_IsOnline()))
         {
             if (!hostMenu)
                 Chat_GameIsRunning();  // Paso 207: playing now, T may open the chat (Paso K4-38e: not behind our menu)

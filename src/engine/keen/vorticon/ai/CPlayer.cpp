@@ -19,6 +19,7 @@
 #include "graphics/GsGraphics.h"
 #include "engine/core/spritedefines.h"
 #include <stdlib.h>
+bool Opt_Run();                  // Paso RUN1: lives in NetTest.cpp
 bool Opt_TwoButtonFire(int p);   // Paso OPT1: lives in NetTest.cpp
 bool Opt_MyStick(int p, int command, bool negative, int &value);   // Paso OPT1
 
@@ -905,7 +906,7 @@ void CPlayer::ProcessInput()
         playcontrol[PA_FIRE]   = gInput.getHoldedCommand(m_index, IC_FIRE)   ? 1 : 0;
     }
 
-    playcontrol[PA_RUN]   = gInput.getHoldedCommand(m_index, IC_RUN)   ? 1 : 0;
+    playcontrol[PA_RUN]   = (Opt_Run() && gInput.getHoldedCommand(m_index, IC_RUN)) ? 1 : 0;   // Paso RUN1
 }
 
 /**

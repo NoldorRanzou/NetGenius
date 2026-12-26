@@ -30,6 +30,9 @@ void CSpecialItem::getTouchedBy(CSpriteObject& theObject)
     
 	if( CPlayerBase *player = dynamic_cast<CPlayerBase*>(&theObject) )
 	{
+	    if( player->mDying || player->mIsDead )   // Paso ITM3: a dying Keen takes nothing
+	        return;
+
 	    mTaken = true;
 		auto &item = player->m_Inventory.Item.m_special;
 

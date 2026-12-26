@@ -202,7 +202,7 @@ void CInput::resetControls(const int player)
     curInput[IC_JUMP].keysym = SDLK_LCTRL;
     curInput[IC_POGO].keysym = SDLK_LALT;
     curInput[IC_FIRE].keysym = SDLK_SPACE;
-    curInput[IC_RUN].keysym = SDLK_UNKNOWN;
+    curInput[IC_RUN].keysym = SDLK_LSHIFT;   // Paso RUN1
 
     curInput[IC_STATUS].keysym = SDLK_RETURN;
 
@@ -454,7 +454,9 @@ void CInput::loadControlconfig(const std::string &presetName)
             setupInputCommand( curInput, IC_POGO, value );
             Configuration.ReadString( section, "Fire", value, "Space");
             setupInputCommand( curInput, IC_FIRE, value );
-            Configuration.ReadString( section, "Run", value, "Shift");
+            // Paso RUN1: Left Shift
+            const std::string leftShift = "Key " + itoa(int(SDLK_LSHIFT));
+            Configuration.ReadString( section, "Run", value, leftShift);
             setupInputCommand( curInput, IC_RUN, value );
             Configuration.ReadString( section, "Status", value, "Return");
             setupInputCommand( curInput, IC_STATUS, value );
@@ -496,6 +498,17 @@ void CInput::loadControlconfig(const std::string &presetName)
             setupInputCommand( curInput, IC_LOOKLEFT, value );
             Configuration.ReadString( section, "LookRight", value, "Key 100 (D)");
             setupInputCommand( curInput, IC_LOOKRIGHT, value );
+
+            // Paso RUN1: the older versions saved RUN without a key: give it Left Shift if nothing else uses it
+            if( i == 0 && curInput[IC_RUN].joyeventtype == (unsigned int)EType::KEYBOARD &&
+                curInput[IC_RUN].keysym == SDLK_UNKNOWN )
+            {
+                bool used = false;
+                for( const auto &cmd : curInput )
+                    used |= (cmd.joyeventtype == (unsigned int)EType::KEYBOARD && cmd.keysym == SDLK_LSHIFT);
+                if( !used )
+                    curInput[IC_RUN].keysym = SDLK_LSHIFT;
+            }
 
             Configuration.ReadKeyword( section, "TwoButtonFiring", &TwoButtonFiring[i], false);
             Configuration.ReadKeyword( section, "Analog", &mAnalogAxesMovement[i], false);

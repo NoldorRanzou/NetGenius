@@ -81,7 +81,7 @@ void CMap::refreshStripes()
 // returns the tile which is set at the given coordinates
 Uint16 CMap::at(int x, int y, int t)
 {
-    if(x < int(m_width) && y < int(m_height) )
+    if(x >= 0 && y >= 0 && x < int(m_width) && y < int(m_height) )   // Paso CRS2
     {
         return mScrollingPlanes[t].getMapDataAt(x,y);
     }

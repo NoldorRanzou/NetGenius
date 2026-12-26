@@ -115,6 +115,7 @@ static int gGameTimeLimit  = 0;
 static int gGamePlayers    = 0;
 static int gGameLevel      = 0;
 static int gGameDifficulty = -1;  // Step 98: host's difficulty (-1 = unknown)
+static bool gServerRun = false;        // Paso RUN1: Client: the server lets us run
 static int gServerFriendlyFire = -1;  // Paso FF1: Client: the server's Friendly Fire option (-1 = unknown)
 static uint8_t gActiveMask = 0xFF; // Client: connected players from the server (1 bit each)
 static Uint32 gConnectStart = 0;   // When the client started calling the server
@@ -437,6 +438,7 @@ static int gCfgShield = 3;      // Seconds: 0, 2, 3 or 5
 static int gCfgLives = 0;       // 0 = OFF, 1, 3 or 5
 static int gCfgTeams = 0;       // 0 = OFF, 1 = ON
 static int gCfgCoopLives = 4;   // Paso 116n: CO-OP lives: 1, 2, 3, 4, 5 or 9
+static int gCfgRun = 0;         // Paso RUN1: the RUN key: 0 = does nothing, 1 = works
 static int gCfgCheats = 0;      // Paso K4-43a: CO-OP cheats (F10 and codes): 0 = blocked, 1 = allowed
 
 // Paso 115e: checks and stores one Deathmatch option. Returns false if the name is not one of them.
@@ -462,6 +464,7 @@ static bool NetTest_SetDMOption(const std::string& name, const std::string& valu
     else if (name == "shield") { ok = (value == "0" || value == "2" || value == "3" || value == "5"); if (ok) gCfgShield = n; }
     else if (name == "lives")  { ok = (value == "0" || value == "1" || value == "3" || value == "5" || value == "9"); if (ok) gCfgLives = n; }  // + 116u
     else if (name == "cooplives") { ok = (value == "1" || value == "2" || value == "3" || value == "4" || value == "5" || value == "9"); if (ok) gCfgCoopLives = n; }  // Paso 116n
+    else if (name == "run")    { ok = (value == "0" || value == "1"); if (ok) gCfgRun = n; }     // Paso RUN1
     else if (name == "cheats") { ok = (value == "0" || value == "1"); if (ok) gCfgCheats = n; }  // Paso K4-43a
     else
         return false;  // Not a Deathmatch option
@@ -503,6 +506,7 @@ static void NetTest_LoadServerConfig()
                "shield 3\n"
                "lives 0\n"
                "teams 0\n"
+               "run 0\n"
                 "cooplives 4\n"
                "maxping 0\n"
                "maxspec 4\n"
@@ -788,6 +792,14 @@ bool NetTest_IsOnline()
     return gServer != nullptr || gClient != nullptr;
 }
 
+// Paso SND1: true = the Keen of this PC (without network, all of them)
+bool NetTest_IsMyKeen(int slot)
+{
+    if (gClient != nullptr)
+        return slot == gMySlot;
+    return gServer == nullptr || slot < NetTest_FirstClientSlot();
+}
+
 void NetTest_StopServer()
 {
     if (gServer != nullptr)
@@ -825,6 +837,7 @@ bool NetTest_Connect(const char* ip)
         return false;
     }
     gConnectStart = SDL_GetTicks();  // Start counting, to detect "cannot connect"
+    gServerRun = false;              // Paso RUN1
     gServerFriendlyFire = -1;        // Paso FF1: another server, maybe another option
     gServerIp = ip;
     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Calling server...\n");
@@ -1046,6 +1059,50 @@ bool NetTest_GetChatLine(int i, std::string& text, Uint32& ageMs)
         return false;
     text = gChatText[i];
     ageMs = SDL_GetTicks() - gChatTime[i];
+    return true;
+}
+
+// Paso CHA1: the only chat line on the screen, at the bottom. If several arrive together they take turns,
+// so "RANZOU WINS THE ROUND" can be read before "NEXT MAP". False = nothing to show now.
+bool NetTest_GetChatNow(std::string& text)
+{
+    static int shown = -1;        // which line (counted since the game started)
+    static Uint32 shownAt = 0;
+    const size_t WIDTH = 38;      // letters that fit on the screen
+    const Uint32 now = SDL_GetTicks();
+    const int first = gChatTotal - gChatCount;   // the oldest one that we still have
+
+    // A long line slides to its end: it needs more time
+    auto extraTime = [&](const std::string& line)
+    {
+        return (line.size() > WIDTH) ? Uint32(line.size() - WIDTH) * 100 + 1000 : 0;
+    };
+
+    bool valid = (shown >= first && shown < gChatTotal);
+    const int waiting = gChatTotal - 1 - std::max(shown, first - 1);
+    if (waiting > 0)
+    {
+        const Uint32 least = (waiting > 3) ? 1000 : 2500;
+        if (!valid || now - shownAt >= least + extraTime(gChatText[shown - first]))
+        {
+            shown = std::max(shown + 1, first);
+            while (shown < gChatTotal - 1 && now - gChatTime[shown - first] > 15000)
+                shown++;          // too old: it arrived while there was a menu or a loading screen
+            shownAt = now;
+            valid = true;
+        }
+    }
+    if (!valid || now - gChatTime[shown - first] > 60000)
+        return false;
+
+    const std::string& line = gChatText[shown - first];
+    const Uint32 age = now - shownAt;
+    if (age >= 7000 + extraTime(line))
+        return false;
+    size_t start = 0;
+    if (line.size() > WIDTH && age > 1000)
+        start = std::min(line.size() - WIDTH, size_t((age - 1000) / 100));
+    text = line.substr(start, WIDTH);
     return true;
 }
 
@@ -1802,7 +1859,7 @@ std::string NetTest_CleanTyped(const std::string& raw)
 }
 
 // Checks one host's "mailbox" for network events. Never blocks.
-static const uint16_t NET_PROTOCOL_VERSION = 8;  // (6 = Paso K4-75b, 8 = Paso K5-5) Step 92: raise this number every time the network code changes (Paso 413: file transfer)
+static const uint16_t NET_PROTOCOL_VERSION = 9;  // (6 = Paso K4-75b, 8 = Paso K5-5, 9 = Paso RUN1) Step 92: raise this number every time the network code changes (Paso 413: file transfer)
 
 // Step 94: adds one game file to a fingerprint (a missing file simply does not count)
 static uint32_t NetTest_FileCrc(const std::string& name, uint32_t crc)
@@ -3941,9 +3998,10 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                 }
                 gSpecListCount = count;
             }
-            else if (host == gClient && event.packet->dataLength == 2 && event.packet->data[0] == 'i')
+            else if (host == gClient && event.packet->dataLength == 3 && event.packet->data[0] == 'i')
             {
                 gServerFriendlyFire = (event.packet->data[1] != 0) ? 1 : 0;   // Paso FF1
+                gServerRun = (event.packet->data[2] != 0);                    // Paso RUN1
             }
             else if (host == gClient && event.packet->dataLength == 3 && event.packet->data[0] == 'x')
             {
@@ -4041,7 +4099,7 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
             {
                 gLogging.textOut(FONTCOLORS::GREEN,
                     std::string("[NET] ") + who + ": message received: "
-                    + (const char*)event.packet->data + "\n");
+                    + std::string((const char*)event.packet->data, std::min<size_t>(event.packet->dataLength, 40)) + "\n");
             }
             enet_packet_destroy(event.packet);  // Free the message memory
             break;
@@ -4642,6 +4700,7 @@ static void NetTest_ConsoleCommand(const std::string& line)
         NetTest_ConsolePrint("MODE dm / coop  change between Deathmatch and CO-OP");
         NetTest_ConsolePrint("FRAGLIMIT 0-100 TIMELIMIT 0-60  MONSTERS 0/1  SUICIDE 0/1  TEAMS 0/1");
         NetTest_ConsolePrint("ITEMS fast/normal/off  AMMO 5/10/99  SHIELD 0/2/3/5  LIVES 0/1/3/5/9");
+        NetTest_ConsolePrint("RUN 0/1         0 = nobody can run, 1 = the RUN key works (at once)");
         NetTest_ConsolePrint("                (Deathmatch options: used from the next map)");
         NetTest_ConsolePrint("COOPLIVES 1/2/3/4/5/9  lives in CO-OP (used from the next campaign)");
         NetTest_ConsolePrint("SHOW / HIDE     show or hide the game window");
@@ -4818,6 +4877,7 @@ static void NetTest_ConsoleCommand(const std::string& line)
             + "   items " + (gCfgItems == 10000 ? "fast" : gCfgItems == 0 ? "off" : "normal")
             + "   ammo " + std::to_string(gCfgAmmo) + "   shield " + std::to_string(gCfgShield)
             + "   lives " + std::to_string(gCfgLives) + "   teams " + std::to_string(gCfgTeams)
+            + "   run " + std::to_string(gCfgRun)
             + "   cooplives " + std::to_string(gCfgCoopLives));  // Paso 115e + 116n
         NetTest_ConsolePrint("maxping " + std::to_string(gMaxPing) + "   maxspec " + std::to_string(gServerMaxSpectators)
             + "   specchat " + (gSpecChatPublic ? "1" : "0")
@@ -5040,6 +5100,13 @@ bool Opt_TwoButtonFire(int p)
     if (gClient != nullptr || (gServer != nullptr && p >= NetTest_FirstClientSlot()))
         return false;
     return gInput.getTwoButtonFiring(p);
+}
+// Paso RUN1: the RUN key: online the server decides for everybody
+bool Opt_Run()
+{
+    if (NetTest_IsOffline())
+        return true;
+    return (gClient != nullptr) ? gServerRun : (gCfgRun != 0);
 }
 // Analog Movement as a client: our Keen has the number of the server, but the stick is the one of player 1
 bool Opt_MyStick(int p, int command, bool negative, int &value)
@@ -5626,8 +5693,10 @@ void NetTest_SendGameInfo(bool deathmatch, int fragLimit, int timeLimit,
     enet_host_broadcast(gServer, 0, packet);
 
     // Paso FF1: our Friendly Fire option, so every PC draws the shots in the same way
-    const uint8_t ffMsg[2] = { 'i', (uint8_t)(gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value ? 1 : 0) };
-    enet_host_broadcast(gServer, 0, enet_packet_create(ffMsg, 2, ENET_PACKET_FLAG_RELIABLE));
+    // Paso RUN1: + if the RUN key works here
+    const uint8_t ffMsg[3] = { 'i', (uint8_t)(gBehaviorEngine.mOptions[GameOption::ALLOWPKING].value ? 1 : 0),
+                               (uint8_t)(gCfgRun ? 1 : 0) };
+    enet_host_broadcast(gServer, 0, enet_packet_create(ffMsg, 3, ENET_PACKET_FLAG_RELIABLE));
 }
 
 // Step 98: Client: the host's difficulty (-1 = not received yet)
@@ -5988,6 +6057,17 @@ int NetTest_GetGameLevel()
 void NetTest_SetCheatsAllowed(bool allowed)
 {
     gCfgCheats = allowed ? 1 : 0;
+}
+
+// Paso RUN1: the RUN row of the menus
+void NetTest_SetRunAllowed(bool allowed)
+{
+    gCfgRun = allowed ? 1 : 0;
+}
+
+bool NetTest_GetRunOption()
+{
+    return gCfgRun != 0;
 }
 
 bool NetTest_GetCheatsOption()
