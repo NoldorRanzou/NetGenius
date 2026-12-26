@@ -17,7 +17,7 @@ Keen Dreams has no multiplayer.
 
 ## What you need
 
-1. Windows 10 or 11, 64-bit.
+1. Windows 10 or 11, 64-bit, or Linux (see [Linux](#linux-beta)).
 2. The game data. **NetGenius does not include any Commander Keen game.**
    - Keen 1 and Keen 4 have free shareware versions.
    - Keen 2, 3, 5 and 6 are commercial: you need your own copy.
@@ -28,6 +28,18 @@ Keen Dreams has no multiplayer.
 2. Open `NetGenius.exe` once and close it. This creates `Documents\NetGenius`.
 3. Put each game in its own folder inside `Documents\NetGenius\games`, for example `Documents\NetGenius\games\keen1` and `Documents\NetGenius\games\keen4`.
 4. Open NetGenius again. Your games appear in the list.
+
+## Linux (beta)
+
+You need a 64-bit PC (x86_64) with Ubuntu 22.04, Debian 12, or anything newer. Linux and Windows players can play together.
+
+1. Download `NetGenius-1.0-linux.tar.gz` from the **Releases** page and extract it: `tar xzf NetGenius-1.0-linux.tar.gz`. It already has the libraries it needs.
+2. Run `./NetGenius` once and close it. This creates the folder `NetGenius` in your home folder.
+3. Put each game in its own folder inside `~/NetGenius/games`, for example `~/NetGenius/games/keen1`.
+
+The rest of this guide is the same, with `.sh` files instead of `.bat` files: `./connect.sh`, `./spectate.sh`, `./host.sh` and `./startserver.sh`, which also works on a server without a screen. Run `./add-to-menu.sh` if you want NetGenius in your menu of programs.
+
+On Linux, NetGenius tells you when there is a new version, but you download it yourself.
 
 ## Play online
 
@@ -133,6 +145,8 @@ cmake --build Build
 ```
 
 The program is created in `Build/src/NetGenius.exe`.
+
+The same commands work on Linux and create `Build/src/NetGenius`. `linux/package.py` puts the program and its libraries in one folder to share it.
 
 ## Credits and license
 

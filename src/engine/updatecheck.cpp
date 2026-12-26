@@ -169,6 +169,19 @@ static long getUrl(const std::string &url, Download &download, CURLcode &res)
 #if defined(WIN32) && LIBCURL_VERSION_NUM >= 0x074700
     // with the certificates of Windows: the players do not have those of MSYS2
     curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, long(CURLSSLOPT_NATIVE_CA));
+#elif defined(__linux__) && !defined(ANDROID)
+    // Paso LNX1: our curl comes with NetGenius, and each Linux has its certificates in another place
+    for(const char *path : { "/etc/ssl/certs/ca-certificates.crt",                  // Debian, Ubuntu, Arch
+                             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",   // Fedora
+                             "/etc/pki/tls/certs/ca-bundle.crt",                    // older Fedora, RHEL
+                             "/etc/ssl/ca-bundle.pem" })                            // openSUSE
+    {
+        if(std::ifstream(path).good())
+        {
+            curl_easy_setopt(curl, CURLOPT_CAINFO, path);
+            break;
+        }
+    }
 #endif
 
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, receiveData);

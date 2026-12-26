@@ -521,10 +521,11 @@ void InitBaseSearchPaths()
     #ifdef ALTERNATE_HOME
       AddToFileList(&basesearchpaths, ALTERNATE_HOME"/CommanderGenius");
     #else
-      AddToFileList(&basesearchpaths, "${HOME}/.CommanderGenius");
+      AddToFileList(&basesearchpaths, "${HOME}/NetGenius");   // Paso LNX1: not the folder of Commander Genius
     #endif
 #endif
     AddToFileList(&basesearchpaths, ".");
+    AddToFileList(&basesearchpaths, "${BIN}");   // Paso LNX1
     AddToFileList(&basesearchpaths, SYSTEM_DATA_DIR"/commandergenius"); // no use of ${SYSTEM_DATA}, because it is uncommon and could cause confusion to the user
 #endif
 }

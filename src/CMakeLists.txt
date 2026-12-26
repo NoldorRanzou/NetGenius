@@ -193,6 +193,11 @@ if(IOS)
     message(STATUS "iOS build configured. Library will be libCommanderGenius.dylib")
 endif(IOS)
 
+# Paso LNX1: the same name on Linux
+IF(UNIX AND NOT APPLE AND NOT ANDROID AND NOT SWITCH)
+    SET_TARGET_PROPERTIES(CGeniusExe PROPERTIES OUTPUT_NAME "NetGenius")
+ENDIF()
+
 # The Windows Version has an icon in the executable
 IF(WIN32)
     SET_TARGET_PROPERTIES(CGeniusExe PROPERTIES OUTPUT_NAME "NetGenius")
