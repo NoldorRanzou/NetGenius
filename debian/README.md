@@ -114,6 +114,9 @@ Someone on the server already uses that name.
 **Is there lag?**
 Your own Keen responds right away, but a high ping still affects fights. A server close to all the players helps the most.
 
+**How do I know if there is a new version?**
+When you open NetGenius, it asks GitHub for the newest version and tells you if there is one. It never installs anything by itself. Untick **Check for updates** in the game list if you do not want this.
+
 **The server closed or something looks wrong. What do I send?**
 Close the server first and then the other players. Report the game, the map, what you were doing, a screenshot and the file `Documents\NetGenius\NGLog.html`. Look through the log first: it can contain folder names from your PC.
 

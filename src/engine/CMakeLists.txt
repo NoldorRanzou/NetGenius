@@ -29,12 +29,14 @@ add_subdirectory(depklite)
 set(CXXSRC CGameLauncher.cpp
            downloadgui.cpp
            gamedownloader.cpp
-           gameselector.cpp)
+           gameselector.cpp
+           updatecheck.cpp)
 
 set(HSRC CGameLauncher.h
          downloadgui.h
          gamedownloader.h
-         gameselector.h)
+         gameselector.h
+         updatecheck.h)
 
 add_library(engine STATIC ${CXXSRC}
                           ${HSRC}

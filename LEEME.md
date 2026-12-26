@@ -114,6 +114,9 @@ Porque alguien en el servidor ya usa ese nombre.
 **¿Hay lag?**
 Tu Keen responde de inmediato, pero un ping alto igual afecta los combates. Lo que más ayuda es un servidor cercano a todos.
 
+**¿Cómo sé si hay una versión nueva?**
+Al abrir NetGenius, el juego le pregunta a GitHub cuál es la versión más nueva y te avisa si hay una. Nunca instala nada por su cuenta. Desmarca **Check for updates** en la lista de juegos si no quieres esto.
+
 **El servidor se cerró o algo se ve mal. ¿Qué envío?**
 Cierra primero el servidor y después los demás juegos. Cuenta el juego, el mapa y qué hacías, y adjunta una captura y el archivo `Documentos\NetGenius\NGLog.html`. Revisa antes ese archivo, porque puede contener nombres de carpetas de tu PC.
 
