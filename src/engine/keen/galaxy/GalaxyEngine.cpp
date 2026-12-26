@@ -40,6 +40,9 @@ void NetTest_StopClient();      // Paso K4-10
 extern bool gNetBlockInput;     // Paso K4-10: true = send no keys to the server
 std::string NetTest_GetServerIp();      // Paso K4-26a: lives in NetTest.cpp
 std::string NetTest_GetRejectReason();  // Paso K4-26a: lives in NetTest.cpp
+bool NetTest_IsMyVersionOld();          // Paso UPD4: lives in NetTest.cpp
+bool Update_IsEnabled();                // Paso UPD4: lives in updatecheck.cpp
+void Update_SetToJoin();                // Paso UPD4: lives in updatecheck.cpp
 #include "graphics/GsGraphics.h"        // Paso K4-26a: fonts
 void NetTest_Reconnect();               // Paso K4-26b: lives in NetTest.cpp
 int NetTest_GetServerGameChanges();     // Paso K4-26c: lives in NetTest.cpp
@@ -365,10 +368,24 @@ void GalaxyEngine::ponder(const float deltaT)
             gAudio.stopAllSounds();
             gLogging.textOut(FONTCOLORS::GREEN, "[NET] Keen 4: host went to the game selector: waiting\n");
         }
+        // Paso UPD4: Client: the server has a newer NetGenius -> go to the game list, which updates and joins again
+        if (status == 7 && NetTest_IsMyVersionOld() && Update_IsEnabled())
+        {
+            NetTest_StopClient();
+            autoJoined = false;
+            gNetGameReady = false;
+            gMenuController.clearMenuStack();
+            gMenuController.hide(false);
+            Update_SetToJoin();
+            gLogging.textOut(FONTCOLORS::GREEN, "[NET] The server is newer: looking for an update\n");
+            gEventManager.add( new GMSwitchToGameLauncher() );
+            return;
+        }
         // Paso K4-26c: Client: the server switched to another game (like Keen 1, Paso 91)
         // -> call it again and go back to the game selector, which opens the server's game by itself
         static int knownGameChanges = -1;
         const bool otherGame = (status == 7 &&
+            NetTest_GetRejectReason().find("MOD VERSION") != 0 &&   // Paso UPD4: calling again does not help
             NetTest_GetRejectReason().find("SERVER USES") != std::string::npos);  // e.g. "YOU HAVE KEEN 4, SERVER USES KEEN 1"
         if (!gNetGameReady)
             knownGameChanges = -1;   // Still loading: take note when ready
