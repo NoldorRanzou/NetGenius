@@ -283,7 +283,9 @@ bool CPlayer::getGoodie(int px, int py)
 		}
 		else if (TileProperty[tile].behaviour == 1) // Lethal (Deadly) Behavoir
 		{  // whoah, this "goodie" isn't so good...
-			kill();
+			// 1.0.1: Deathmatch: spikes, fire... also kill with the shield on (the client only waits for the server)
+			kill(DEATHMATCH && NetTest_GetServerLevel() < 0 && NetTest_IsSlotActive(m_index) &&
+			     !ankhmode && !level_done && !Cheat_God(m_index));
 		}
 		// do whatever the goodie is supposed to do...
 		procGoodie(tile, px, py);
@@ -662,7 +664,7 @@ void CPlayer::incScore(int numpts)
 	inventory.score += numpts;
 	
 	// check if score is > than "extra life at"
-	if (inventory.score >= inventory.extralifeat)
+	if (int32_t(inventory.score) >= int32_t(inventory.extralifeat))   // 1.0.1: in Deathmatch it can be below 0
 	{
         gAudio.stopSound(int(GameSound::GET_BONUS));
         itemSound(GameSound::EXTRA_LIFE);

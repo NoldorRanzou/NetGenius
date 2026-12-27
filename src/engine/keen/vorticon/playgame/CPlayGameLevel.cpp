@@ -24,6 +24,7 @@ extern bool gWaitNextLevel;  // Paso 116i: lives in NetTest.cpp (true = we only 
 static int gSpawnX[8] = {0};   // Start position of each player
 static int gSpawnY[8] = {0};
 extern int gFrags[8];  // Kills of each player (lives in CRay.cpp)
+extern const int MIN_FRAGS;   // 1.0.1: lives in CRay.cpp (-100)
 extern bool gKilledByPlayer[8];  // Paso 127: lives in CRay.cpp
 bool gSuicidePenalty = true;     // Paso 127: dying by a pit, trap or monster costs 1 kill (the menu will change it)
 int gDMLives = 0;  // Paso 137: lives per round in Deathmatch (0 = infinite). The menu changes it.
@@ -231,6 +232,7 @@ void CPlayGameVorticon::processInLevel()
 			if (DEATHMATCH)
 			{
 				m_Player[i].pdie = PDIE_DEAD;     // Reuse the respawn code below
+				gKilledByPlayer[i] = true;        // 1.0.1: joining is not a suicide
 				if (gDMLives == 0)
 					m_Player[i].inventory.lives--;    // The respawn gives this life back (Paso 137: only with infinite lives)
 			}
@@ -253,8 +255,8 @@ void CPlayGameVorticon::processInLevel()
 			m_Player[i].inventory.laserShots = 0;
 			gDoubleUntil[i] = 0;  // Step D2: double damage is lost on death
 			m_Player[i].inventory.bombs = 0;     // Step F4-1: bombs are lost on death
-			// Paso 127: died without another player's shot -> lose 1 kill (never below 0)
-			if (gSuicidePenalty && !gKilledByPlayer[i] && gFrags[i] > 0)
+			// Paso 127: died without another player's shot -> lose 1 kill (never below -100)
+			if (gSuicidePenalty && !gKilledByPlayer[i] && gFrags[i] > MIN_FRAGS)
 				gFrags[i]--;
 			gKilledByPlayer[i] = false;
 			if (gDMSpawnCount > 0)

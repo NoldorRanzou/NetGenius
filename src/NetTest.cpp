@@ -4043,6 +4043,16 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                 if (event.packet->data[1] == 0)
                     gMatchOverUntil = 0;   // Paso K4-70a: 0 seconds = the final scores are over, play again now
             }
+            else if (host == gClient && event.packet->dataLength == 17 && event.packet->data[0] == 'n')
+            {
+                // 1.0.1: right after 'e': the same final scores, but they can be below 0 (2 bytes each one)
+                for (int i = 0; i < 8; i++)
+                {
+                    int16_t value = 0;
+                    memcpy(&value, event.packet->data + 1 + i*2, 2);
+                    gMatchScores[i] = value;
+                }
+            }
             else if (host == gClient && event.packet->dataLength == 3 && event.packet->data[0] == 't')
             {
                 // Paso K4-58b: the round clock from the server: 't', seconds (2 bytes)
@@ -5343,6 +5353,12 @@ Uint32 NetTest_GetClientSilence(int slot)
 }
 
 // Paso 157: Server: where client "slot" says its Keen is. False if unknown.
+// 1.0.1: Server: forget where this client said it was, until its next message
+void NetTest_ForgetClientPosition(int slot)
+{
+    if (gServer != nullptr && slot >= NetTest_FirstClientSlot() && slot < 8)
+        gCliPosValid[slot] = false;
+}
 bool NetTest_GetClientPosition(int slot, int& x, int& y, int& sprite, int& dir)
 {
     if (gServer == nullptr || slot < NetTest_FirstClientSlot() || slot >= 8 || !gCliPosValid[slot])
@@ -5716,6 +5732,15 @@ int NetTest_GetGameDifficulty()
     return gGameDifficulty;
 }
 
+// 1.0.1: the LIVES option of this game (0 = unlimited). Client: the one of the server
+int NetTest_GetDMLives()
+{
+    if (gClient == nullptr || gGameDeathmatch < 0)
+        return gDMLives;
+    static const int livesTable[4] = {0, 1, 3, 5};
+    return (gGameDeathmatch & 128) ? 9 : livesTable[(gGameDeathmatch >> 4) & 3];
+}
+
 // Client: gives the game settings from the server. False if not received yet.
 bool NetTest_GetGameInfo(int& deathmatch, int& fragLimit, int& timeLimit, int& players)
 {
@@ -5985,6 +6010,16 @@ void NetTest_SetMatchOver(int seconds, const int* scores)
     }
     gMatchOverUntil = SDL_GetTicks() + (Uint32)seconds * 1000;
     enet_host_broadcast(gServer, 0, enet_packet_create(msg, 10, ENET_PACKET_FLAG_RELIABLE));
+
+    // 1.0.1: the message above can't carry scores below 0: send them again in 2 bytes (NetGenius 1.0 ignores this one)
+    uint8_t full[17];
+    full[0] = 'n';
+    for (int i = 0; i < 8; i++)
+    {
+        const int16_t value = (int16_t)scores[i];
+        memcpy(full + 1 + i*2, &value, 2);
+    }
+    enet_host_broadcast(gServer, 0, enet_packet_create(full, 17, ENET_PACKET_FLAG_RELIABLE));
 }
 // Paso K4-40c: true only once, when the final scores just finished showing
 bool NetTest_TakeMatchEnded()

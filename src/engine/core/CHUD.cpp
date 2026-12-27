@@ -18,6 +18,7 @@
 #include <string>
 extern bool DEATHMATCH;  // Paso 139: lives in CPlayGameLevel.cpp
 extern int gDMLives;     // Paso 139: lives in CPlayGameLevel.cpp
+int NetTest_GetDMLives();   // 1.0.1: lives in NetTest.cpp
 std::string NetTest_GetPlayerName(int slot);  // Paso 61: lives in NetTest.cpp
 int NetTest_GetPlayerPing(int slot);  // Paso 133: lives in NetTest.cpp
 bool NetTest_GetChatNow(std::string& text);  // Paso CHA1: lives in NetTest.cpp
@@ -104,8 +105,8 @@ static int HUD_WantedVar(int id)
 static int gHudShownVar[8] = {-1,-1,-1,-1,-1,-1,-1,-1};  // Paso 311b: color drawn in each HUD now
 
 
-static unsigned long gHudScores[8] = {0}; // Score of each player, shared by all HUD boxes
-static unsigned long gPrevScores[8] = {0}; // Scores of the previous frame
+static int gHudScores[8] = {0}; // Score of each player, shared by all HUD boxes
+static int gPrevScores[8] = {0}; // Scores of the previous frame
 static int gWinner = -1;                   // Who won the last round (-1 = nobody)
 static Uint32 gWinUntil = 0;               // Until when the WINS message is shown
 static int gPrevTimeLeft = -1;             // Clock of the previous frame
@@ -298,6 +299,85 @@ static void HUD_DrawStrip()
         }
     }
 }
+// 1.0.1: Keen 4-6 in Deathmatch: a panel like the one of NetKeen: health and bombs above, kills and shots below.
+// Pictures: one character per pixel, the 16 EGA colours ('.' = nothing)
+struct HudPic { int w, h; const char *pix; };
+static const HudPic HUD_CROSS = {10, 10,
+    "...CCCC..." "...444C..." "...444C..." "CC4444CCCC" "444444444C"
+    "444444444C" "444444444C" "...444C..." "...444C..." "...444C..."};
+static const HudPic HUD_BOMB = {9, 10,
+    ".......FE" ".....FF.." "........." "7F.7F78.." "F..F.F.7."
+    "7F.7F7.7." ".......8." "F....F8.." ".FFFF.8.." ".....8..."};
+static const HudPic HUD_TARGET = {16, 13,
+    ".....CCCCCC....." "...CC..CC..CC..." "..C..22CC2...C.." ".C..2EECCE2...C."
+    "CC.2EEECCEE2..CC" "C..2EEECCEE2...C" "CCCCCCCCCCCCCCCC" "C..2EEECC......C"
+    "CC..2EECC7778.CC" ".C.....CC.778.C." "..C....CC....C.." "...CC..CC..CC..." ".....CCCCCC....."};
+static const HudPic HUD_GUN = {11, 8,
+    "...8.....7." "..82....7F." "..82A7A77FC" ".8222828874" ".822A....7."
+    ".822A......" ".822A......" ".882A......"};
+static const HudPic HUD_HEART = {9, 8,
+    ".CC...CC." "CCCC.CCCC" "C44CCC44C" "C4444444C" ".C44444C." "..C444C.." "...C4C..." "....C...."};
+
+static const int HUD_ROW_H = 13;   // height of each black box
+
+// One black box with a picture and a number. Returns its width
+static int HUD_DrawPanelBox(SDL_Surface *scr, const HudPic &pic, const int picX, const int picY,
+                            const int number, const size_t digits, const int minW, const int x, const int y)
+{
+    static const Uint8 ega[16][3] = {
+        {0,0,0},    {0,0,170},   {0,170,0},   {0,170,170},  {170,0,0},   {170,0,170},  {170,85,0},  {170,170,170},
+        {85,85,85}, {85,85,255}, {85,255,85}, {85,255,255}, {255,85,85}, {255,85,255}, {255,255,85}, {255,255,255} };
+    auto fill = [&](const int fx, const int fy, const int w, const int h, const int c)
+    {
+        SDL_Rect r;
+        r.x = fx;  r.y = fy;  r.w = w;  r.h = h;
+        SDL_FillRect(scr, &r, SDL_MapRGB(scr->format, ega[c][0], ega[c][1], ega[c][2]));
+    };
+
+    const std::string plain = itoa(number < 0 ? -number : number);
+    const size_t places = std::max(digits, plain.size() + (number < 0 ? 1 : 0));
+    const int w = std::max(minW, picX + pic.w + 1 + (int)places * 8 + 3);
+
+    fill(x + 1, y, w - 2, HUD_ROW_H, 0);       // the box, without its four corners
+    fill(x, y + 1, w, HUD_ROW_H - 2, 0);
+
+    const int numX = x + w - 3 - (int)places * 8;
+    gGraphics.drawDigits(getRightAlignedString(plain, places), numX, y + 2, scr);
+    if (number < 0)                            // the digits of the game have no minus sign
+    {
+        const int minusX = numX + (int)(places - plain.size() - 1) * 8;
+        fill(minusX, y + 2, 8, 8, 0);
+        fill(minusX + 2, y + 5, 5, 1, 12);
+    }
+
+    for (int i = 0; i < pic.w * pic.h; i++)
+    {
+        const char c = pic.pix[i];
+        if (c != '.')
+            fill(x + picX + i % pic.w, y + picY + i / pic.w, 1, 1, (c <= '9') ? c - '0' : c - 'A' + 10);
+    }
+    return w;
+}
+
+// The whole panel. Returns its width (the icons of the active effects go to its right)
+static int HUD_DrawNetKeenPanel(const int id, const int x, const int y, const int frags, const int shots, const int lives)
+{
+    SDL_Surface *scr = gVideoDriver.getBlitSurface();
+    const int gap = 3;
+
+    int top = HUD_DrawPanelBox(scr, HUD_CROSS, 5, 1, std::max(0, gHudHealth[id]), 3, 45, x, y) + gap;
+    top += HUD_DrawPanelBox(scr, HUD_BOMB, 5, 2, gHudBombs[id], 1, 28, x + top, y);
+
+    int y2 = y + HUD_ROW_H + 2;
+    int bottom = HUD_DrawPanelBox(scr, HUD_TARGET, 2, 0, frags, 2, 37, x, y2);
+    if (!gBehaviorEngine.getPhysicsSettings().player.infiniteAmmo)
+        bottom += gap + HUD_DrawPanelBox(scr, HUD_GUN, 4, 3, shots, 2, 36, x + bottom + gap, y2);
+
+    if (NetTest_GetDMLives() > 0)   // LIVES: only when they are limited
+        HUD_DrawPanelBox(scr, HUD_HEART, 5, 2, std::max(0, lives), 2, 37, x, y2 + HUD_ROW_H + 2);
+    return std::max(top, bottom);
+}
+
 const int EFFECT_TIME = 10;
 const int EFFECT_SPEED = 10;
 
@@ -307,7 +387,7 @@ CHUD::CHUD(uint32_t &score, signed char &lives,
 m_score(score),
 mLives(lives),
 m_charges(charges),
-mOldScore(score),
+mOldScore((int32_t)score),
 mOldCharges(charges)
 {
     setup(playerIdx, spriteVar);
@@ -534,7 +614,12 @@ void CHUD::renderGalaxy()
   // Paso HUD1: CO-OP on one PC: all the boxes. Paso HUD2: Deathmatch on one PC: no box, the strip has it all
   if(HUD_ShowAllBoxes())
       finalRenderRect.pos.x += (mRenderRect.dim.x-2)*mId;
-  if(HUD_ShowAllBoxes() || (mId == CCamera::getLead() && !HUD_ShowStrip()))
+  // 1.0.1: Deathmatch (online, or one player on this PC): the panel of NetKeen instead of the box of Keen 4-6
+  const bool netKeenPanel = DEATHMATCH && !HUD_ShowStrip();
+  int panelW = mRenderRect.dim.x;
+  if(netKeenPanel && mId == CCamera::getLead() && mId >= 0 && mId < 8 && !HUD_OnlyWatching())
+      panelW = HUD_DrawNetKeenPanel(mId, finalRenderRect.pos.x, finalRenderRect.pos.y, (int32_t)m_score, charges, mLives);
+  else if(HUD_ShowAllBoxes() || (mId == CCamera::getLead() && !HUD_ShowStrip() && !netKeenPanel))
   {
     mHUDBlit.blitTo(weak, finalRenderRect);
   }
@@ -551,32 +636,13 @@ void CHUD::renderGalaxy()
     // Paso CHA1: one chat line, at the bottom of the screen (above the one where we type)
     HUD_DrawChat(weak, Font, screen->h - rowH - 4, rowH);
 
-    // Paso K4-59a + K4-60b: Deathmatch: our health and our bombs, just under the HUD box
-    if(DEATHMATCH && !HUD_ShowStrip() && mId >= 0 && mId < 8 && !HUD_OnlyWatching())
-    {
-        const std::string hp = "HP " + itoa(std::max(0, gHudHealth[mId]));
-        const std::string bombs = itoa(gHudBombs[mId]);
-        const int hpW = (int)Font.calcPixelTextWidth(hp);
-        const int bombsW = (int)Font.calcPixelTextWidth(bombs);
-        SDL_Rect strip;   // black strip behind the letters
-        strip.x = finalRenderRect.pos.x;
-        strip.y = finalRenderRect.pos.y + mRenderRect.dim.y + 1;
-        strip.w = (Uint16)(3 + hpW + 6 + 16 + 3 + bombsW + 3);
-        strip.h = 17;
-        SDL_FillRect(screen, &strip, SDL_MapRGB(screen->format, 0, 0, 0));
-        const int bombX = strip.x + 3 + hpW + 6;
-        const int textY = strip.y + (17 - Font.getPixelTextHeight()) / 2;
-        Font.drawFont(weak, hp, strip.x + 3, textY, false);
-        gGraphics.getSprite(0, gNetKeenSpriteBase + NK_SPR_ICON1).drawSprite(screen, bombX, strip.y + 1);
-        Font.drawFont(weak, bombs, bombX + 16 + 3, textY, false);
-    }
     // Paso K4-65a: Deathmatch: icons of the active effects, to the right of the HUD box
     if(DEATHMATCH && !HUD_ShowStrip() && gBehaviorEngine.getEpisode() >= 4 && mId >= 0 && mId < 8 &&
        !HUD_OnlyWatching() && gHudHealth[mId] > 0)
     {
         const bool isClient = NetTest_GetServerLevel() >= 0;
         const bool shield = isClient ? (NetTest_GetPlayerFlags(mId) & 4) != 0 : NetDM_IsShielded(mId);
-        int iconX = finalRenderRect.pos.x + mRenderRect.dim.x + 3;
+        int iconX = finalRenderRect.pos.x + panelW + 3;
         auto drawIcon = [&](const int picture)
         {
             GsSprite &icon = gGraphics.getSprite(0, gNetKeenSpriteBase + picture);
@@ -636,11 +702,11 @@ void CHUD::renderGalaxy()
   }
   
   // Paso K4-25c: TAB scoreboard (like Keen 1's Pasos 56-61): name, score, lives and ping
-  static unsigned long boardScore[8] = {0};
+  static int boardScore[8] = {0};
   static int boardLives[8] = {0};
   if(mId >= 0 && mId < 8)
   {
-      boardScore[mId] = m_score;  // Each HUD writes its own player's numbers
+      boardScore[mId] = (int32_t)m_score;  // Each HUD writes its own player's numbers
       boardLives[mId] = mLives;
   }
 
@@ -854,7 +920,7 @@ void CHUD::renderVorticon()
     // Deathmatch scoreboard: only the first HUD draws it, so it is not repeated
     // Each HUD box writes its player's score on the shared board
     if(mId >= 0 && mId < 8)
-        gHudScores[mId] = m_score;
+        gHudScores[mId] = (int32_t)m_score;   // 1.0.1: in Deathmatch it can be below 0
 
     if(mId == 0 && gBehaviorEngine.numPlayers() >= 1)  // Paso TAB1: also with 1 player
     {
@@ -881,7 +947,7 @@ void CHUD::renderVorticon()
         const int n = std::min((int)gBehaviorEngine.numPlayers(), 8);
         bool allZero = true;
         int best = -1;
-        unsigned long bestScore = 0;
+        int bestScore = 0;
         bool tie = false;
         for(int i = 0; i < n; i++)
         {
@@ -905,9 +971,9 @@ void CHUD::renderVorticon()
         // Paso 56: scoreboard of all players while TAB is held
         const bool finalBoard = NetTest_IsMatchOver();   // Paso K4-40b: end of the match: everybody sees the board
         // Paso K4-40b: the score shown: the final one while the board is final, the live one otherwise
-        auto boardScore = [&](int p) -> unsigned long
+        auto boardScore = [&](int p) -> int
         {
-            return finalBoard ? (unsigned long)NetTest_GetMatchScore(p) : gHudScores[p];
+            return finalBoard ? NetTest_GetMatchScore(p) : gHudScores[p];
         };
         if(Input_IsScoreboardHeld() || finalBoard)  // Paso TAB5: key chosen in Online keys
         {
@@ -961,8 +1027,8 @@ void CHUD::renderVorticon()
                 std::string name = NetTest_GetPlayerName(p);
                 while(name.size() < 12)
                     name += " ";
-                std::string row = name + " " +
-                getRightAlignedString(itoa(boardScore(p)), 3);
+                std::string row = name +
+                getRightAlignedString(itoa(boardScore(p)), 4);
 
                 // Paso 133: ping column (0-999, or ">999" if bigger)
                 const int ping = NetTest_GetPlayerPing(p);
@@ -1026,25 +1092,26 @@ void CHUD::render()
 	}
 
     // Signed difference, so it also works when the score goes down
-    const long diff = (long)m_score - (long)mOldScore;
+    const long target = (int32_t)m_score;   // 1.0.1: in Deathmatch it can be below 0
+    const long diff = target - mOldScore;
     int delta = (int)(diff / EFFECT_SPEED);
 
-    if(mOldScore < m_score)
+    if(mOldScore < target)
 	{
 	    if(delta == 0)
 		delta = 1;
         mOldScore += delta;
-        if(mOldScore > m_score)
-        mOldScore = m_score;
+        if(mOldScore > target)
+        mOldScore = target;
 	}
-    else if(mOldScore > m_score)
+    else if(mOldScore > target)
 	{
     	    if(delta == 0)
 		delta = -1;
 
         mOldScore += delta;
-            if(mOldScore < m_score)
-        mOldScore = m_score;
+            if(mOldScore < target)
+        mOldScore = target;
 	}
 
 	if( Episode>=1 && Episode<=3 )
@@ -1071,5 +1138,5 @@ void CHUD::render()
 void CHUD::sync()
 {
     mOldCharges = m_charges;
-    mOldScore = m_score;
+    mOldScore = (int32_t)m_score;
 }

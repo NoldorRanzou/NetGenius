@@ -11,6 +11,8 @@
 
 // Deathmatch: kills scored by each player
 int gFrags[8] = {0};
+extern const int MIN_FRAGS;
+const int MIN_FRAGS = -100;   // 1.0.1: SUICIDE PENALTY never goes below this
 bool gKilledByPlayer[8] = {false};  // Paso 127: was the last death a kill by another player?
 extern bool DEATHMATCH;  // Paso 139: lives in CPlayGameLevel.cpp
 extern bool gTeams;               // Paso 303: lives in CPlayGameLevel.cpp

@@ -572,9 +572,10 @@ void CPlayerBase::processLevelMiscFlagsCheck()
 
 
     // Deadly hazards! Here Keen dying routine will be triggered
+    // 1.0.1: spikes, fire... also kill with the shield on (the shield is only against players and monsters)
     if(hitdetectWithTilePropertyRect(3, l_x, l_y, l_w, l_h, 2<<STC))
     {
-        kill(false);
+        kill(!Cheat_God(mPlayerIdx));
         return;
     }
 
@@ -699,12 +700,12 @@ void CPlayerBase::processLevelMiscFlagsCheck()
             default: break;
             }
 
-            if(m_Item.m_points >= 50000)
+            if(int32_t(m_Item.m_points) >= 50000)
             {
                 m_Inventory.addAchievementTask("Still not enough", 50000);
             }
 
-            if(m_Item.m_points >= m_Item.m_lifeAt)
+            if(int32_t(m_Item.m_points) >= int32_t(m_Item.m_lifeAt))   // 1.0.1: in Deathmatch it can be below 0
             {
                 getAnotherLife(lc_x, lc_y, false, true);
                 m_Item.m_lifeAt *= 2;

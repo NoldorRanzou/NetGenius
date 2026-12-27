@@ -62,7 +62,7 @@ private:
 	signed char &mLives;
 	signed int &m_charges;
 
-	unsigned long mOldScore;
+	long mOldScore;   // 1.0.1: signed: in Deathmatch it can be below 0
 	signed int mOldCharges;
 
     GsSprite mHUDBox;
