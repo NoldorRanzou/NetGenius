@@ -33,7 +33,7 @@ Keen Dreams has no multiplayer.
 
 You need a 64-bit PC (x86_64) with Ubuntu 22.04, Debian 12, or anything newer. Linux and Windows players can play together.
 
-1. Download `NetGenius-1.0-linux.tar.gz` from the **Releases** page and extract it: `tar xzf NetGenius-1.0-linux.tar.gz`. It already has the libraries it needs.
+1. Download `NetGenius-1.0.1-linux.tar.gz` from the **Releases** page and extract it: `tar xzf NetGenius-1.0.1-linux.tar.gz`. It already has the libraries it needs.
 2. Run `./NetGenius` once and close it. This creates the folder `NetGenius` in your home folder.
 3. Put each game in its own folder inside `~/NetGenius/games`, for example `~/NetGenius/games/keen1`.
 
@@ -84,10 +84,10 @@ These go in `server.cfg`, one per line. Most also work as launch options with a 
 | `fraglimit` | 0 to 100 | Kills to win, 0 = no limit |
 | `timelimit` | 0 to 60 | Minutes per round, 0 = no limit |
 | `monsters` | 0, 1 | Monsters in Deathmatch |
-| `suicide` | 0, 1 | Dying on your own costs a kill |
+| `suicide` | 0, 1 | Dying on your own costs a kill (down to -100) |
 | `items` | `fast`, `normal`, `off` | Item respawn |
 | `ammo` | 5, 10, 99 | Starting ammo |
-| `shield` | 0, 2, 3, 5 | Seconds of protection after respawning |
+| `shield` | 0, 2, 3, 5 | Seconds of protection after respawning (spikes and other traps still kill) |
 | `lives` | 0, 1, 3, 5, 9 | Deathmatch lives, 0 = unlimited |
 | `teams` | 0, 1 | Red vs Blue |
 | `run` | 0, 1 | The RUN key (Left Shift): 0 = does nothing, 1 = works |
@@ -157,7 +157,7 @@ The same commands work on Linux and create `Build/src/NetGenius`. `linux/package
 
 **NetKeen graphics inside NetGenius**
 
-- The bomb, its explosion and the throwing poses of Keen 4 to 6, and the laser of the turrets, come from NetKeen, by **Lemm** and **Ceilick**. The grey bomb of Keen 1 to 3 is NetGenius's own.
+- The bomb, its explosion and the throwing poses of Keen 4 to 6, the laser of the turrets, and the pictures of the Deathmatch panel, come from NetKeen, by **Lemm** and **Ceilick**. The grey bomb of Keen 1 to 3 is NetGenius's own.
 - The 11 extra characters of Keen 4 to 6 also come from NetKeen. **Ceilick** made its extra player sprites.
 
 **NetKeen map packs** (not included in the program)

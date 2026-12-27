@@ -330,6 +330,7 @@ private:
     bool m_pogotoggle = false;
 
     bool m_EnterDoorAttempt = false;
+    int mBeforeDoorY = 0;   // 1.0.1: where he stood before going into a door
     int m_hangtime = 0;
     int mHangEdgeX = 0;   // Paso HNG1: right side of the wall he holds on to (looking left), 0 = none
     int mPoleGrabTime = 0;

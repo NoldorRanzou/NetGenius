@@ -63,6 +63,8 @@ bool CLevelPlay::loadMap(const int level)
     }
 
 
+    placeAtStartMarks();   // 1.0.1
+
     // Load some new background Music
     gMusicPlayer.stop();
     if( galaxy::loadLevelMusic(level) )

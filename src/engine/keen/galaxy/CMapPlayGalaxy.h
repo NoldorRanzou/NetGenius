@@ -64,6 +64,10 @@ public:
 
     void revivePlayerAt(const int playerIdx, const GsVec2D<int> pos);
 
+    // 1.0.1: Deathmatch: call it right after loading a level: every Keen goes to his own start mark
+    void placeAtStartMarks();
+    bool isOutsideMap(const int x, const int y) const;
+
     /**
      * @brief ponderBase Think method
      * @param deltaT for this iteration how much time to think

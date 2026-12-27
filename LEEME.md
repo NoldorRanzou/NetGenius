@@ -33,7 +33,7 @@ Keen Dreams no tiene multijugador.
 
 Necesitas un PC de 64 bits (x86_64) con Ubuntu 22.04, Debian 12 o algo más nuevo. Los jugadores de Linux y de Windows pueden jugar juntos.
 
-1. Descarga `NetGenius-1.0-linux.tar.gz` desde la página **Releases** y extráelo: `tar xzf NetGenius-1.0-linux.tar.gz`. Ya trae las bibliotecas que necesita.
+1. Descarga `NetGenius-1.0.1-linux.tar.gz` desde la página **Releases** y extráelo: `tar xzf NetGenius-1.0.1-linux.tar.gz`. Ya trae las bibliotecas que necesita.
 2. Abre `./NetGenius` una vez y ciérralo. Eso crea la carpeta `NetGenius` en tu carpeta personal.
 3. Pon cada juego en su propia carpeta dentro de `~/NetGenius/games`, por ejemplo `~/NetGenius/games/keen1`.
 
@@ -84,10 +84,10 @@ Van en `server.cfg`, una por línea. Casi todas sirven también al abrir el prog
 | `fraglimit` | 0 a 100 | Muertes para ganar, 0 = sin límite |
 | `timelimit` | 0 a 60 | Minutos por ronda, 0 = sin límite |
 | `monsters` | 0, 1 | Monstruos en Deathmatch |
-| `suicide` | 0, 1 | Morir solo resta un punto |
+| `suicide` | 0, 1 | Morir solo resta un punto (hasta -100) |
 | `items` | `fast`, `normal`, `off` | Reaparición de objetos |
 | `ammo` | 5, 10, 99 | Munición inicial |
-| `shield` | 0, 2, 3, 5 | Segundos de protección al reaparecer |
+| `shield` | 0, 2, 3, 5 | Segundos de protección al reaparecer (las espinas y otras trampas matan igual) |
 | `lives` | 0, 1, 3, 5, 9 | Vidas en Deathmatch, 0 = infinitas |
 | `teams` | 0, 1 | Rojo contra Azul |
 | `run` | 0, 1 | La tecla RUN (Shift izquierdo): 0 = no hace nada, 1 = funciona |
@@ -144,7 +144,7 @@ NetGenius no tiene firma digital de pago, así que SmartScreen puede avisar. Usa
 
 **Gráficos de NetKeen dentro de NetGenius**
 
-- La bomba, su explosión y las poses al lanzarla de Keen 4 a 6, y el láser de las torretas, vienen de NetKeen, de **Lemm** y **Ceilick**. La bomba gris de Keen 1 a 3 es propia de NetGenius.
+- La bomba, su explosión y las poses al lanzarla de Keen 4 a 6, el láser de las torretas y los dibujos del panel de Deathmatch vienen de NetKeen, de **Lemm** y **Ceilick**. La bomba gris de Keen 1 a 3 es propia de NetGenius.
 - Los 11 personajes adicionales de Keen 4 a 6 también vienen de NetKeen. **Ceilick** hizo sus sprites de jugador adicionales.
 
 **Packs de mapas de NetKeen** (no vienen en el programa)

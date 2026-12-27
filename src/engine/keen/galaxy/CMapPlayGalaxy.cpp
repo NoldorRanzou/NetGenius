@@ -134,6 +134,7 @@ int NetTest_GetKiller(int victim);                // Paso K4-57a: lives in NetTe
 void NetTest_SetKiller(int victim, int killer);   // Paso K4-57a: lives in NetTest.cpp
 extern bool gSuicidePenalty;                      // Paso K4-57a: the SUICIDE PENALTY option
 extern int gFrags[8];                             // Paso K4-57a: kills of each player
+extern const int MIN_FRAGS;                       // 1.0.1: lives in CRay.cpp (-100)
 #include "engine/keen/vorticon/ai/DMConfig.h"     // Paso K4-59a: Deathmatch values
 bool Opt_ShowHUD();                               // Paso OPT2: lives in NetTest.cpp
 extern int gHudHealth[8];                         // Paso K4-59a: lives in CHUD.cpp
@@ -231,6 +232,7 @@ bool NetDM_GetSpawn(int idx, GsVec2D<int>& pos)
 // Paso K4-49c: Deathmatch: a dead Keen comes back by itself after 3 seconds
 static Uint32 sDMGoneSince[8] = {0};
 static Uint32 sNoFollowUntil[8] = {0};   // Paso K4-59c2: just came back to life: his old position does not count
+void NetTest_ForgetClientPosition(int slot);   // 1.0.1: lives in NetTest.cpp
 void NetDM_ClearRespawnTimers()
 {
     for (int s = 0; s < 8; s++)
@@ -535,6 +537,51 @@ CSpriteObject *CMapPlayGalaxy::getNextStandingStillPlayer()
 
 
 
+// 1.0.1: is this place outside the map? (2 blocks of margin)
+bool CMapPlayGalaxy::isOutsideMap(const int x, const int y) const
+{
+    const int margin = 2<<CSF;
+    return x < -margin || y < -margin ||
+           x > (int)(mpMap->m_width<<CSF) + margin || y > (int)(mpMap->m_height<<CSF) + margin;
+}
+
+// 1.0.1: Deathmatch: right after loading a level every Keen stands on the first start mark: put each one on his own.
+// Before, this waited for the first moment of the game. If something moved a Keen before that (the server, while a
+// message was open), all the starting points of the level were wrong, even outside the map.
+void CMapPlayGalaxy::placeAtStartMarks()
+{
+    sDMSpawnLevel = mpMap->getLevel();
+    sDMOffsetSet = false;
+    for (int s = 0; s < 8; s++)
+        sDMSpawnSet[s] = false;
+    if (!DEATHMATCH || gK4SpawnCount < 1)
+        return;
+
+    for (auto &obj : mObjectPtr)
+    {
+        auto *player = dynamic_cast<galaxy::CPlayerBase*>(obj.get());
+        if (player == nullptr)
+            continue;
+        const int i = player->getSpriteVariantIdx();
+        if (i < 0 || i >= 8 || sDMSpawnSet[i])
+            continue;
+        // How far the real Keen is from the mark (the game puts him standing on the floor)
+        sDMOffX = player->getXPosition() - (gK4SpawnTileX[0] << CSF);
+        sDMOffY = player->getYPosition() - (gK4SpawnTileY[0] << CSF);
+        sDMOffsetSet = true;
+        const int p = i % gK4SpawnCount;   // player 1 -> mark 1, player 2 -> mark 2...
+        sDMSpawn[i] = GsVec2D<int>((gK4SpawnTileX[p] << CSF) + sDMOffX, (gK4SpawnTileY[p] << CSF) + sDMOffY);
+        sDMSpawnSet[i] = true;
+        if (p != 0)
+        {
+            player->moveToForce(sDMSpawn[i]);
+            player->m_camera.setPosition(sDMSpawn[i]);
+            player->xDirection = gK4SpawnDir[p];
+        }
+        NetDM_StartShield(i);
+    }
+}
+
 void CMapPlayGalaxy::revivePlayerAt(const int playerIdx, const GsVec2D<int> pos)
 {
     galaxy::CPlayerBase *player = nullptr;
@@ -578,6 +625,7 @@ void CMapPlayGalaxy::revivePlayerAt(const int playerIdx, const GsVec2D<int> pos)
         {
             sDMGoneSince[playerIdx] = 0;   // Paso K4-49c: alive again, the clock stops
             sNoFollowUntil[playerIdx] = SDL_GetTicks() + 3000;   // Paso K4-59c2
+            NetTest_ForgetClientPosition(playerIdx);   // 1.0.1: what his PC said before dying is old news
         }
     }
 }
@@ -1102,6 +1150,7 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                         for (int s = 0; s < 8; s++) sDMSpawnSet[s] = false;
                     }
                     const int spIdx = player->getSpriteVariantIdx();
+                    // (normally placeAtStartMarks() already did all this when the level was loaded)
                     if (spIdx >= 0 && spIdx < 8 && !sDMSpawnSet[spIdx] && !player->mDying)
                     {
                         sDMSpawn[spIdx] = player->getPosition();
@@ -1151,6 +1200,23 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                         player->kill(true);
                     }
 
+                    // 1.0.1: a dying Keen must leave the screen to be really dead. If he can't (he bounces on
+                    // the floor of the map...), it ends by itself: before, he could never come back to life
+                    if (spIdx >= 0 && spIdx < 8)
+                    {
+                        static Uint32 dyingSince[8] = {0};
+                        if (!player->mDying)
+                            dyingSince[spIdx] = 0;
+                        else if (dyingSince[spIdx] == 0)
+                            dyingSince[spIdx] = SDL_GetTicks();
+                        else if (SDL_GetTicks() - dyingSince[spIdx] > (DEATHMATCH ? 2500u : 6000u))
+                        {
+                            dyingSince[spIdx] = 0;
+                            player->mIsDead = true;
+                            player->honorPriority = true;
+                        }
+                    }
+
                     // Is he really dead?
                     if( player->mIsDead || (!visibility && player->mDying) )
                     {
@@ -1174,10 +1240,10 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                               NetDM_AutoRespawnDue(curPlayerIdx)) &&   // Paso K4-49c: or 3 seconds passed
                              !(DEATHMATCH && mInventoryVec[curPlayerIdx].Item.m_lifes < 0))   // Paso K4-52b: out of lives: no more tries
                     {
-                        static Uint32 lastReviveTry = 0;
-                        if (SDL_GetTicks() - lastReviveTry > 1000)
+                        static Uint32 lastReviveTry[8] = {0};   // 1.0.1: one clock per player
+                        if (curPlayerIdx < 8 && SDL_GetTicks() - lastReviveTry[curPlayerIdx] > 1000)
                         {
-                            lastReviveTry = SDL_GetTicks();
+                            lastReviveTry[curPlayerIdx] = SDL_GetTicks();
                             gEventManager.add(new RevivePlayer(curPlayerIdx));
                         }
                     }
@@ -1334,6 +1400,12 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                 NetDM_StartShield(i);   // Paso K4-48h2: still loading: keep the shield fresh until it arrives
             continue;
         }
+        // 1.0.1: Deathmatch: nobody can be outside the map: do not follow him there
+        if (DEATHMATCH && isOutsideMap(cx, cy))
+        {
+            sOk[i] = false;
+            continue;
+        }
         // Paso K4-75b: he rides a platform on his PC: put him at the same place of OUR platform
         galaxy::CPlatform *ridePlat = nullptr;
         {
@@ -1387,6 +1459,7 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
             continue;
         }
         sFarFrames[i] = 0;    // Paso K4-28a: close again
+        sNoFollowUntil[i] = 0;   // 1.0.1: his PC already knows that he came back: if he takes a door now, follow him
         if (!sDMArrived[i])
             gHudHealth[i] = DM_HEALTH_START;   // Paso K4-59a: a new player in this place: full health
         if (!sDMArrived[i])
@@ -1798,11 +1871,11 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                 // Paso K4-28g: a hidden Keen (player not in the game yet) is "waiting" (2), not just dead
                 if (!NetJoin_IsHidden(i))
                 {
-                    // Paso K4-57a: SUICIDE PENALTY: died without another player's shot -> lose 1 kill (never below 0)
+                    // Paso K4-57a: SUICIDE PENALTY: died without another player's shot -> lose 1 kill (never below -100)
                     static bool wasDead[8] = {false};
                     const bool deadNow = (flags[i] != 0);
                     if (DEATHMATCH && gSuicidePenalty && deadNow && !wasDead[i] &&
-                        NetTest_GetServerLevel() < 0 && NetTest_GetKiller(i) < 0 && gFrags[i] > 0)
+                        NetTest_GetServerLevel() < 0 && NetTest_GetKiller(i) < 0 && gFrags[i] > MIN_FRAGS)
                         gFrags[i]--;
                     if (DEATHMATCH && deadNow && !wasDead[i] && NetTest_GetServerLevel() < 0)
                         gHudHealth[i] = 0;   // Paso K4-59a: dead by a monster, a pit...: the HUD shows 0
@@ -2636,6 +2709,14 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                     if (dx < 0) dx = -dx;
                     if (dy < 0) dy = -dy;
                     farFrames = (dx > 4096 || dy > 4096) ? farFrames + 1 : 0;  // more than 16 tiles away
+                    // 1.0.1: Deathmatch: our Keen is outside the map: go back inside right now
+                    if (DEATHMATCH && player->exists && !player->mDying &&
+                        isOutsideMap(player->getXPosition(), player->getYPosition()) && !isOutsideMap(sx, sy))
+                    {
+                        farFrames = 0;
+                        player->moveToForce(GsVec2D<int>(sx, sy));
+                        player->m_camera.setPosition(GsVec2D<int>(sx, sy));
+                    }
                     if (farFrames > 60 && SDL_GetTicks() > sNetJoinGraceUntil)  // Paso K4-28c: not right after joining late
                     {
                         farFrames = 0;
@@ -2644,16 +2725,32 @@ void CMapPlayGalaxy::ponderBase(const float deltaT)
                             player->m_camera.setPosition(GsVec2D<int>(sx, sy));   // Paso K5-2a
                     }
                 }
-                                // Paso K4-17b: the server revived us: come back to life where the server says.
-                // We wait 1 second after dying, so a late message from the server can't revive us too early.
+                // Paso K4-17b: the server revived us: come back to life where the server says.
+                // 1.0.1: also if our PC still shows us dying. If the server already said "dead" and now it says "alive",
+                // it is true at once. If it never said "dead", wait a little: that news may still be on its way.
                 {
-                    static int goneFrames = 0;
-                    goneFrames = player->exists ? 0 : goneFrames + 1;
+                    static Uint32 downSince = 0;
+                    static bool serverSaidDead = false;
+                    const Uint32 now = SDL_GetTicks();
+                    if (player->exists && !player->mDying && !player->mIsDead)
+                    {
+                        downSince = 0;
+                        serverSaidDead = false;
+                    }
+                    else
+                    {
+                        if (downSince == 0)
+                            downSince = now;
+                        if (NetTest_GetPlayerFlags(i) & 1)
+                            serverSaidDead = true;
+                    }
                     int rx, ry, rs, rd;
-                    if (goneFrames > 60 && !(NetTest_GetPlayerFlags(i) & 1) &&
+                    if (downSince != 0 && now - downSince > (serverSaidDead ? 300u : 1500u) &&
+                        !(NetTest_GetPlayerFlags(i) & 1) &&
                         NetTest_GetPosition(myLevel, i, rx, ry, rs, rd))
                     {
-                        goneFrames = 0;
+                        downSince = 0;
+                        serverSaidDead = false;
                         gLogging.textOut(FONTCOLORS::GREEN, "[NET] K4 revive CLIENT\n");  // Test K4-17
                         // Paso K4-17e: revive our own Keen right here
                         const GsVec2D<int> pos(rx, ry);

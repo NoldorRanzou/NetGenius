@@ -110,7 +110,7 @@ void CSpriteItem::getTouchedBy(CSpriteObject &theObject)
             playSound( GameSound::GET_BONUS );
 		}
 
-        if(Item.m_points >= Item.m_lifeAt)
+        if(int32_t(Item.m_points) >= int32_t(Item.m_lifeAt))   // 1.0.1: in Deathmatch it can be below 0
         {
             pPlayer->getAnotherLife(getXPosition()>>CSF, getYPosition()>>CSF, false, true);
             Item.m_lifeAt *= 2;

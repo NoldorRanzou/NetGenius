@@ -26,6 +26,7 @@ int NetTest_GetServerLevel();
 int NetTest_GetMySlot();
 int NetTest_GetPlayerPing(int slot);
 bool NetTest_IsDedicated();   // Paso K4-69b: lives in NetTest.cpp
+void NetWM_IJump(int milliseconds);   // 1.0.1: lives in CMapPlayGalaxy.cpp
 void NetTest_SendGemPlaced(int tx, int ty);
 int NetTest_GetServerStartResult();   // Paso K4-59c3: 1 = we are hosting
 #include "CBullet.h"                  // Paso K4-60c1: CBomb
@@ -1944,6 +1945,7 @@ void CPlayerLevel::processPressUp()
             else
             {
                 mTarget = getPosition();
+                mBeforeDoorY = mTarget.y;   // 1.0.1
 
                 // Illusion for going into the background does not apply on teleporters
                 if(info || tile_no != 0x401)
@@ -2190,7 +2192,15 @@ void CPlayerLevel::processEnterDoor()
     // Paso K4-59c3: Server: a client's Keen goes where his own PC says (see K4-59c2), so his copy waits here
     if (NetTest_GetServerStartResult() == 1 && NetTest_GetServerLevel() < 0 &&
         (mPlayerIdx != 0 || NetTest_IsDedicated()))   // Paso K4-69b
+    {
+        // 1.0.1: wait standing on the floor. Going through a door lifts him one block: with UP still pressed
+        // he took it again and again, one block higher every time, and ended over the roof of the house
+        if (DEATHMATCH)
+            moveToForce(GsVec2D<int>(m_Pos.x, mBeforeDoorY));
         return;
+    }
+
+    NetWM_IJump(3000);   // 1.0.1: Client: the server needs a moment to follow us: do not go back to the old place
 
     int ypos = (t &  0xFF)<<CSF;
     const int xpos = (t >> 0x08)<<CSF;
