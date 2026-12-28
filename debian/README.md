@@ -33,13 +33,13 @@ Keen Dreams has no multiplayer.
 
 You need a 64-bit PC (x86_64) with Ubuntu 22.04, Debian 12, or anything newer. Linux and Windows players can play together.
 
-1. Download `NetGenius-1.0.1-linux.tar.gz` from the **Releases** page and extract it: `tar xzf NetGenius-1.0.1-linux.tar.gz`. It already has the libraries it needs.
+1. Download `NetGenius-1.0.2-linux.tar.gz` from the **Releases** page and extract it: `tar xzf NetGenius-1.0.2-linux.tar.gz`. It already has the libraries it needs.
 2. Run `./NetGenius` once and close it. This creates the folder `NetGenius` in your home folder.
 3. Put each game in its own folder inside `~/NetGenius/games`, for example `~/NetGenius/games/keen1`.
 
 The rest of this guide is the same, with `.sh` files instead of `.bat` files: `./connect.sh`, `./spectate.sh`, `./host.sh` and `./startserver.sh`, which also works on a server without a screen. Run `./add-to-menu.sh` if you want NetGenius in your menu of programs.
 
-On Linux, NetGenius tells you when there is a new version, but you download it yourself.
+On Linux, NetGenius tells you when there is a new version, but you download it yourself. The dedicated server does update by itself.
 
 ## Play online
 
@@ -97,6 +97,7 @@ These go in `server.cfg`, one per line. Most also work as launch options with a 
 | `maxspec` | 0 to 4 | Spectators allowed |
 | `specchat` | 0, 1 | 0 = spectators only talk among themselves |
 | `votes` | 0, 1 | Players can vote with `!vote` |
+| `autoupdate` | 0, 1 | 1 = the dedicated server installs new versions by itself |
 
 Players can type `!help` in the chat to see the votes available.
 
@@ -127,7 +128,10 @@ Someone on the server already uses that name.
 Your own Keen responds right away, but a high ping still affects fights. A server close to all the players helps the most.
 
 **How do I know if there is a new version?**
-You do not have to do anything: when you open NetGenius, it asks GitHub for the newest version, downloads it, installs it and opens again. Your games, your name and `server.cfg` stay as they are. Untick **Automatic updates** in the game list if you do not want this. If you join a server that has a newer NetGenius, yours updates and joins it again. Servers do not update by themselves.
+You do not have to do anything: when you open NetGenius, it asks GitHub for the newest version, downloads it, installs it and opens again. Your games, your name and `server.cfg` stay as they are. Untick **Automatic updates** in the game list if you do not want this. If you join a server that has a newer NetGenius, yours updates and joins it again.
+
+**Do servers update by themselves?**
+Dedicated servers do, on Windows and Linux, since version 1.0.2. The server looks for a new version when it starts and every hour, downloads it while people play, and installs it when nobody is connected: it closes and opens again with the same `server.cfg`. Type `AUTOUPDATE OFF` in its console if you do not want this, and `AUTOUPDATE ON` to turn it on again. Your choice is saved in `server.cfg`. If you host with `host.bat`, NetGenius updates like for any other player.
 
 **The server closed or something looks wrong. What do I send?**
 Close the server first and then the other players. Report the game, the map, what you were doing, a screenshot and the file `Documents\NetGenius\NGLog.html`. Look through the log first: it can contain folder names from your PC.

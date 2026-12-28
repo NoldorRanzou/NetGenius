@@ -24,6 +24,9 @@
 #include <fileio/KeenFiles.h>
 #include "NetCrc.h"
 #include "engine/core/CBehaviorEngine.h"
+#include "../version.h"
+#include "engine/updatecheck.h"     // Paso UPD5
+#include "engine/updateinstall.h"   // Paso UPD5
 #include <fstream>
 #include <vector>
 #include <base/interface/FindFile.h>
@@ -134,6 +137,7 @@ static int gServerMaxPlayers = 8;  // Server: max players allowed (4 CO-OP, 8 DM
 static int gServerKeens = 8;  // Paso 184b: how many Keens exist in the current map
 static Uint32 gServerKeensTime = 0;  // Paso 185c: when we last knew it (0 = no game running)
 static int gServerMaxSpectators = 4;  // Paso 173b: max spectators (they do not use player slots)
+static bool gAutoUpdate = true;       // Paso UPD5: dedicated: install the new versions by itself (AUTOUPDATE in the console)
 static bool gVotesOn = true;          // Paso K4-75c: false = nobody can vote ("votes 0" in server.cfg, VOTES OFF in the console)
 static bool gSpecChatPublic = true;   // Paso 197: false = players do not read spectators ("-specchat 0")
 
@@ -476,6 +480,51 @@ static bool NetTest_SetDMOption(const std::string& name, const std::string& valu
     return true;
 }
 
+// Paso UPD5: "0" and "off" = no, anything else = yes
+static bool NetTest_IsOn(std::string value)
+{
+    for (char& c : value)
+        c = (char)tolower((unsigned char)c);
+    return value != "0" && value != "off";
+}
+
+// Paso UPD5: dedicated: writes one setting in server.cfg, and leaves everything else there as it is
+static bool NetTest_SaveCfgSetting(const std::string& name, const std::string& value)
+{
+    char* base = SDL_GetBasePath();
+    const std::string path = std::string(base ? base : "") + "server.cfg";
+    if (base)
+        SDL_free(base);
+
+    std::string text;
+    {
+        std::ifstream file(path);
+        if (!file)
+            return false;
+        bool found = false;
+        std::string line;
+        while (std::getline(file, line))
+        {
+            std::string first = line.substr(0, line.find_first_of(" \r"));
+            for (char& c : first)
+                c = (char)tolower((unsigned char)c);
+            if (first == name)
+            {
+                if (found)
+                    continue;   // written twice: one is enough
+                line = name + " " + value;
+                found = true;
+            }
+            text += line + "\n";
+        }
+        if (!found)
+            text += name + " " + value + "\n";
+    }
+    std::ofstream file(path);
+    file << text;
+    return (bool)file.flush();
+}
+
 // Paso 114a: dedicated: read server.cfg (next to cgenius.exe). If missing, write an example.
 static void NetTest_LoadServerConfig()
 {
@@ -511,7 +560,8 @@ static void NetTest_LoadServerConfig()
                "maxping 0\n"
                "maxspec 4\n"
                "specchat 1\n"
-               "votes 1\n";   // Paso K4-75c
+               "votes 1\n"    // Paso K4-75c
+               "autoupdate 1\n";   // Paso UPD5
         printf("server.cfg not found: an example was written. Using the defaults.\n");
         fflush(stdout);
         return;
@@ -538,6 +588,7 @@ static void NetTest_LoadServerConfig()
         else if (name == "maxspec")   NetTest_SetMaxSpectators(number);
         else if (name == "specchat")  NetTest_SetSpecChat(number);
         else if (name == "votes")     gVotesOn = (value != "0" && value != "off" && value != "OFF");  // Paso K4-75c
+        else if (name == "autoupdate") gAutoUpdate = NetTest_IsOn(value);   // Paso UPD5
         else if (name == "mode")      gCfgMode = value;
         else if (name == "players")   gCfgPlayers = number;
         else if (name == "game")      gCfgGame = value;  // Paso 115d
@@ -594,6 +645,8 @@ static void NetTest_ApplyArgSettings()
         }
         else if (name == "votes")  // Paso 510b: "-votes 0" = nobody can vote
             gVotesOn = (value != "0" && value != "off" && value != "OFF");
+        else if (name == "autoupdate")  // Paso UPD5
+            gAutoUpdate = NetTest_IsOn(value);
         else
             NetTest_SetDMOption(name, value);  // fraglimit, items, lives... (it checks the value)
     }
@@ -1230,6 +1283,8 @@ bool gCoopRestart = false;        // Paso 425a: CO-OP: true = everyone back to t
 // Paso 424a: Server: what a settings vote changes ("" = it is a map vote)
 static std::string gVoteSetting;  // "fraglimit", "timelimit" or "lives"
 static std::string gVoteValue;    // Like "20"
+
+static Uint32 gUpdateAskAt = 0;   // Paso UPD5: dedicated: when to ask GitHub for a new version
 
 // Paso K4-74a: dedicated: change between Deathmatch and CO-OP (vote or MODE command)
 static std::string gModeChangeTo;    // "dm" or "coop" ("" = no change waiting)
@@ -4730,6 +4785,7 @@ static void NetTest_ConsoleCommand(const std::string& line)
         NetTest_ConsolePrint("MAXSPEC n       how many spectators may watch (0 to 4)");
         NetTest_ConsolePrint("SPECCHAT 0/1    0 = spectators only talk among themselves");
         NetTest_ConsolePrint("VOTES ON/OFF    let the players vote with !vote, or not");  // Paso K4-75c
+        NetTest_ConsolePrint("AUTOUPDATE ON/OFF  install new versions of NetGenius by itself, or not");  // Paso UPD5
         NetTest_ConsolePrint("SOUND ON/OFF    turn the server's sound on or off (for streaming)");
     }
     else if (cmd == "SAY")
@@ -4902,7 +4958,8 @@ static void NetTest_ConsoleCommand(const std::string& line)
             + "   cooplives " + std::to_string(gCfgCoopLives));  // Paso 115e + 116n
         NetTest_ConsolePrint("maxping " + std::to_string(gMaxPing) + "   maxspec " + std::to_string(gServerMaxSpectators)
             + "   specchat " + (gSpecChatPublic ? "1" : "0")
-            + "   votes " + (gVotesOn ? "1" : "0"));  // Paso K4-75c
+            + "   votes " + (gVotesOn ? "1" : "0")   // Paso K4-75c
+            + "   autoupdate " + (gAutoUpdate ? "1" : "0"));  // Paso UPD5
     }
         else if (cmd == "CYCLE")  // Paso 115a
     {
@@ -5018,6 +5075,31 @@ static void NetTest_ConsoleCommand(const std::string& line)
         }
         NetTest_ConsoleCommand("CONFIG");  // Show all the settings
     }
+    else if (cmd == "AUTOUPDATE")  // Paso UPD5
+    {
+        std::string arg = rest;
+        for (char& c : arg)
+            c = (char)toupper((unsigned char)c);
+        while (!arg.empty() && arg.back() == ' ')
+            arg.pop_back();
+        if (arg == "ON" || arg == "1" || arg == "OFF" || arg == "0")
+        {
+            gAutoUpdate = NetTest_IsOn(arg);
+            if (gAutoUpdate)
+                gUpdateAskAt = SDL_GetTicks();   // look for it now
+            else
+                Update_Cancel();                 // stop the download, if there is one
+            NetTest_ServerLog(std::string("SETTING autoupdate ") + (gAutoUpdate ? "1" : "0"));
+            if (!NetTest_SaveCfgSetting("autoupdate", gAutoUpdate ? "1" : "0"))
+                NetTest_ConsolePrint("It could not be saved in server.cfg: it is only for this time");
+        }
+        else if (!arg.empty())
+            NetTest_ConsolePrint("Use: AUTOUPDATE ON or AUTOUPDATE OFF");
+        NetTest_ConsolePrint(std::string("Automatic updates are ") + (gAutoUpdate ? "ON" : "OFF")
+            + "   (this is NetGenius " NETGENIUS_VERSION ")");
+        if (gAutoUpdate && Update_IsReady())
+            NetTest_ConsolePrint("Version " + Update_GetVersion() + " is ready: it is installed when nobody is connected");
+    }
         else if (cmd == "SHOW" || cmd == "HIDE")  // Paso 122a
     {
         gDedicatedHidden = (cmd == "HIDE");  // The window changes within one second
@@ -5062,6 +5144,71 @@ static void NetTest_ConsoleCommand(const std::string& line)
     }
     else
         NetTest_ConsolePrint("Unknown command: " + cmd + " (type HELP)");
+}
+
+// Paso UPD5: dedicated: looks for a new version when it starts and every hour. It is downloaded while the
+// people play, and installed when nobody is connected: the server closes, changes its files and opens again
+static void NetTest_AutoUpdate()
+{
+    if (!gDedicated || gServer == nullptr)
+        return;
+    static const Uint32 ASK_FIRST = 15000, ASK_AGAIN = 60 * 60 * 1000, EMPTY_TIME = 10000;
+    static bool started = false, told = false, closing = false;
+    static Uint32 busyAt = 0;      // last time that somebody was connected
+    static std::string lastNews;   // the version that could not be installed: say it only once
+    const Uint32 now = SDL_GetTicks();
+    std::string version;
+
+    if (!started)
+    {
+        started = true;
+        gUpdateAskAt = now + ASK_FIRST;
+        Update_SetServer();
+        Update_Prepare();
+        if (Update_TakeInstalled(version))
+        {
+            NetTest_ConsoleEvent("The server was updated to version " + version);
+            NetTest_ServerLog("UPDATE: now version " + version);
+        }
+    }
+    if (gServer->connectedPeers > 0)
+        busyAt = now;
+    if (!gAutoUpdate || closing)
+        return;
+
+    if (Update_TakeNews(version) && version != lastNews)
+    {
+        lastNews = version;
+        NetTest_ConsoleEvent("Version " + version + " exists, but it could not be installed. Get it from " + Update_PageUrl());
+        NetTest_ServerLog("UPDATE: version " + version + " could not be installed");
+    }
+
+    if (!Update_IsReady())
+    {
+        if ((Sint32)(now - gUpdateAskAt) >= 0 && Update_StartServer())
+            gUpdateAskAt = now + ASK_AGAIN;
+        return;
+    }
+
+    version = Update_GetVersion();
+    if (!told)
+    {
+        told = true;
+        NetTest_ServerLog("UPDATE: version " + version + " downloaded");
+        if (gServer->connectedPeers > 0)
+            NetTest_ServerNotice("NETGENIUS " + version + " IS READY: THE SERVER UPDATES WHEN IT IS EMPTY");
+    }
+    if (gServer->connectedPeers == 0 && now - busyAt >= EMPTY_TIME)
+    {
+        closing = true;
+        NetTest_ConsoleEvent("Installing version " + version + " and opening the server again...");
+        NetTest_ServerLog("UPDATE: closing to install version " + version);
+        Update_OpenAgain(true);
+        SDL_Event quitEvent;
+        SDL_zero(quitEvent);
+        quitEvent.type = SDL_QUIT;
+        SDL_PushEvent(&quitEvent);
+    }
 }
 
 // Paso 119b: dedicated: read the lines typed in the console (called every frame)
@@ -5239,6 +5386,7 @@ void NetTest_Update()
     NetTest_CheckPings();
     NetTest_UpdateDedicatedTitle();  // Paso 112b
     NetTest_ReadConsole();  // Paso 119b
+    NetTest_AutoUpdate();   // Paso UPD5
 
     // Paso K4-66c: not online any more: forget the characters of the others
     // Paso SKN2: everybody on this computer: players 2 to 8 have the characters of LOCAL SKINS

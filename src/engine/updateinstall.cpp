@@ -8,6 +8,8 @@
 #endif
 #include <windows.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -16,23 +18,30 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
 
-// The zip of the releases is for Windows. On the other systems we only tell that there is a new version
-#if defined(_WIN32) || defined(NETGENIUS_UPDATE_TEST)
-static const bool CAN_INSTALL = true;
+// The zip of the releases is for Windows, the tar.gz for Linux with 64 bits.
+// On Linux only the dedicated servers install it. The others only tell that there is a new version
+#ifdef _WIN32
+static bool gCanInstall = true;
+static const char *EXE_NAME = "NetGenius.exe";
 #else
-static const bool CAN_INSTALL = false;
+static bool gCanInstall = false;
+static const char *EXE_NAME = "NetGenius";
 #endif
 
-static const char *EXE_NAME = "NetGenius.exe";
+static bool gServer = false;            // Paso UPD5: we are a dedicated server
+static const int EXIT_UPDATED = 75;     // startserver.bat and startserver.sh know this number
 
 // The player changes this one: it is never replaced
 static const char *KEEP_FILE = "server.cfg";
@@ -84,9 +93,11 @@ static std::string readLast()
     return version;
 }
 
-// Only one NetGenius at a time may touch the update folder. It is ours until NetGenius closes
+// Only one NetGenius at a time may touch the update folder of its own folder. It is ours until NetGenius closes
 #ifdef _WIN32
 static HANDLE gLock = nullptr;
+#else
+static int gLock = -1;
 #endif
 
 static bool lockUpdates()
@@ -94,7 +105,9 @@ static bool lockUpdates()
 #ifdef _WIN32
     if(gLock)
         return true;
-    HANDLE lock = CreateMutexW(nullptr, FALSE, L"NetGeniusUpdate");
+    // Paso UPD5: one name for each folder: a server that waits to update must not stop a player in another folder
+    const size_t folder = std::hash<std::wstring>()(exePath().parent_path().wstring());
+    HANDLE lock = CreateMutexW(nullptr, FALSE, (L"NetGeniusUpdate" + std::to_wstring(folder)).c_str());
     if(lock && GetLastError() == ERROR_ALREADY_EXISTS)
     {
         CloseHandle(lock);
@@ -103,7 +116,15 @@ static bool lockUpdates()
     gLock = lock;
     return gLock != nullptr;
 #else
-    return true;
+    if(gLock >= 0)
+        return true;
+    gLock = open(exePath().parent_path().c_str(), O_RDONLY | O_CLOEXEC);
+    if(gLock >= 0 && flock(gLock, LOCK_EX | LOCK_NB) != 0)
+    {
+        close(gLock);
+        gLock = -1;
+    }
+    return gLock >= 0;
 #endif
 }
 
@@ -113,14 +134,27 @@ static void unlockUpdates()
     if(gLock)
         CloseHandle(gLock);
     gLock = nullptr;
+#else
+    if(gLock >= 0)
+        close(gLock);
+    gLock = -1;
 #endif
 }
 
+void Update_SetServer()
+{
+    gServer = true;
+#if defined(__linux__) && defined(__x86_64__) && !defined(ANDROID)
+    // Only the download of the releases has its libraries in lib: do not touch a NetGenius built from source
+    std::error_code ec;
+    gCanInstall = fs::is_directory(exePath().parent_path() / "lib", ec);
+#endif
+}
 
 std::string Update_CleanUp()
 {
     std::error_code ec;
-    if(!CAN_INSTALL || !fs::exists(updateDir(), ec) || !lockUpdates())
+    if(!fs::exists(updateDir(), ec) || !lockUpdates())
         return "";
 
     fs::remove_all(updateDir() / "new", ec);
@@ -140,7 +174,7 @@ std::string Update_CleanUp()
 
 bool Update_CanInstall(const std::string &version)
 {
-    if(!CAN_INSTALL || exePath().filename() != fs::path(EXE_NAME) || !lockUpdates() || readLast() == version)
+    if(!gCanInstall || exePath().filename() != fs::path(EXE_NAME) || !lockUpdates() || readLast() == version)
         return false;
 
     std::error_code ec;
@@ -288,16 +322,32 @@ static bool inflateFile(const std::string &zip, const size_t pos, const uint32_t
     return ok;
 }
 
-bool Update_Unpack(const std::string &zip, const std::string &sha256, std::string &error)
+// Everything is inside of a folder, like NetGenius-1.0: leave it out. False: this is not one of our downloads
+static bool withoutFolder(std::string &name)
 {
-    if(sha256.size() != 64 || Update_Sha256(zip) != sha256)
-    {
-        error = "the download is damaged";
+    if(!isSafeName(name))
         return false;
-    }
+    const size_t slash = name.find('/');
+    if(slash == name.npos)
+        return false;
+    name.erase(0, slash + 1);
+    return true;
+}
 
-    const auto dest = updateDir() / "new";
-    error = "the zip can't be read";
+static bool writeFile(const fs::path &path, const char *data, const size_t size)
+{
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    std::ofstream file(path, std::ios::binary);
+    file.write(data, std::streamsize(size));
+    file.close();
+    return bool(file);
+}
+
+#ifdef _WIN32
+
+static bool unpackFiles(const std::string &zip, const fs::path &dest, std::string &error)
+{
 
     // The list of files is at the end
     size_t end = zip.rfind("PK\5\6");
@@ -325,13 +375,8 @@ bool Update_Unpack(const std::string &zip, const std::string &sha256, std::strin
         if(pos > zip.size())
             return false;
 
-        if(!isSafeName(name))
+        if(!withoutFolder(name))
             return false;
-        // Everything is inside of a folder, like NetGenius-1.0: leave it out
-        const size_t slash = name.find('/');
-        if(slash == name.npos)
-            return false;
-        name.erase(0, slash + 1);
         if(name.empty() || name.back() == '/')
             continue;   // a folder
 
@@ -347,23 +392,135 @@ bool Update_Unpack(const std::string &zip, const std::string &sha256, std::strin
            crc32(0, reinterpret_cast<const Bytef*>(contents.data()), uInt(contents.size())) != crc)
             return false;
 
-        const auto path = dest / fs::path(name);
-        std::error_code ec;
-        fs::create_directories(path.parent_path(), ec);
-        std::ofstream file(path, std::ios::binary);
-        file.write(contents.data(), std::streamsize(contents.size()));
-        file.close();
-        if(!file)
+        if(!writeFile(dest / fs::path(name), contents.data(), contents.size()))
         {
             error = "the files can't be written";
             return false;
         }
     }
+    return true;
+}
+
+#else
+
+// Paso UPD5: the download for Linux is a tar.gz
+static bool gunzip(const std::string &packed, std::string &out)
+{
+    z_stream z;
+    std::memset(&z, 0, sizeof(z));
+    if(inflateInit2(&z, 16 + MAX_WBITS) != Z_OK)   // 16 = gzip
+        return false;
+    z.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(packed.data()));
+    z.avail_in = uInt(packed.size());
+
+    std::vector<char> part(1024*1024);
+    int res = Z_OK;
+    while(res == Z_OK && out.size() <= MAX_UNPACKED)
+    {
+        z.next_out = reinterpret_cast<Bytef*>(part.data());
+        z.avail_out = uInt(part.size());
+        res = inflate(&z, Z_NO_FLUSH);
+        out.append(part.data(), part.size() - z.avail_out);
+    }
+    inflateEnd(&z);
+    return res == Z_STREAM_END;   // it checks the CRC too
+}
+
+// Numbers of the tar format are texts in octal. False if it is not one
+static bool readOctal(const char *text, const size_t size, uint64_t &value)
+{
+    value = 0;
+    size_t i = 0;
+    while(i < size && text[i] == ' ')
+        i++;
+    for(; i < size && text[i] >= '0' && text[i] <= '7'; i++)
+        value = value*8 + uint64_t(text[i] - '0');
+    return i == size || text[i] == 0 || text[i] == ' ';
+}
+
+static bool unpackFiles(const std::string &packed, const fs::path &dest, std::string &error)
+{
+    static const size_t BLOCK = 512;
+    std::string tar;
+    if(!gunzip(packed, tar))
+        return false;
+
+    for(size_t pos = 0; ; )
+    {
+        if(pos > tar.size() || tar.size() - pos < BLOCK)
+            return false;   // the end mark is missing
+        const char *head = tar.data() + pos;
+        if(head[0] == 0)
+            return true;    // the end
+
+        // Every head has the sum of its own bytes, with spaces in the place of the sum
+        uint64_t sum = 0, size = 0, mode = 0;
+        uint64_t real = 0;
+        for(size_t i = 0; i < BLOCK; i++)
+            real += (i >= 148 && i < 156) ? ' ' : static_cast<unsigned char>(head[i]);
+        if(!readOctal(head + 148, 8, sum) || sum != real ||
+           !readOctal(head + 124, 12, size) || !readOctal(head + 100, 8, mode))
+            return false;
+
+        pos += BLOCK;
+        if(tar.size() - pos < size)
+            return false;
+        const char *data = tar.data() + pos;
+        pos += size_t((size + BLOCK - 1) / BLOCK * BLOCK);
+
+        const char kind = head[156];
+        if(kind == 'x' || kind == 'g')
+        {
+            // Extra data of the next file, like its exact time. We do not need it, but it could also change the name
+            const std::string extra(data, size_t(size));
+            if(extra.find(" path=") != extra.npos || extra.find(" size=") != extra.npos)
+                return false;
+            continue;
+        }
+
+        std::string name(head, strnlen(head, 100));
+        const std::string prefix(head + 345, strnlen(head + 345, 155));
+        if(!prefix.empty() && std::memcmp(head + 257, "ustar", 6) == 0)
+            name = prefix + "/" + name;
+
+        if(kind == '5')
+            continue;   // a folder
+        if((kind != '0' && kind != 0) || !withoutFolder(name) || name.empty())
+            return false;   // there are only files: no links
+
+        const auto path = dest / name;
+        std::error_code ec;
+        if(writeFile(path, data, size_t(size)))
+            fs::permissions(path, fs::perms(mode & 0777) | fs::perms::owner_read | fs::perms::owner_write, ec);
+        else
+            ec = std::make_error_code(std::errc::io_error);
+        if(ec)
+        {
+            error = "the files can't be written";
+            return false;
+        }
+    }
+}
+
+#endif
+
+bool Update_Unpack(const std::string &zip, const std::string &sha256, std::string &error)
+{
+    if(sha256.size() != 64 || Update_Sha256(zip) != sha256)
+    {
+        error = "the download is damaged";
+        return false;
+    }
+
+    const auto dest = updateDir() / "new";
+    error = "the download can't be read";
+    if(!unpackFiles(zip, dest, error))
+        return false;
 
     std::error_code ec;
     if(!fs::is_regular_file(dest / EXE_NAME, ec))
     {
-        error = "NetGenius.exe is not in the zip";
+        error = std::string(EXE_NAME) + " is not in the download";
         return false;
     }
     error.clear();
@@ -442,27 +599,32 @@ void Update_OpenAgain(const bool sameArguments)
     gSameArguments = sameArguments;
 }
 
-void Update_FinishOnExit()
+int Update_FinishOnExit()
 {
-    if(gInstallVersion.empty())
-        return;
+    if(gInstallVersion.empty() || (gServer && !gOpenAgain))
+        return 0;
 
     const auto &exe = exePath();
 
     // Written before: if this fails, or if the new version has a wrong number, it is not tried again and again
+    bool written = false;
     {
         std::ofstream file(lastFile());
         file << gInstallVersion << "\n";
-        if(!file.flush())
-            return;
+        written = bool(file.flush());
     }
 
-    swapFiles(exe.parent_path());
+    if(written)
+        swapFiles(exe.parent_path());
     gInstallVersion.clear();
     unlockUpdates();
 
     if(!gOpenAgain)
-        return;
+        return 0;
+
+    // Paso UPD5: startserver.bat and startserver.sh are waiting for us: they open the new version
+    if(gServer && std::getenv("NETGENIUS_RESTART"))
+        return EXIT_UPDATED;
 
 #ifdef _WIN32
     std::wstring args = gSameArguments ? std::wstring(GetCommandLineW()) : L"\"" + exe.wstring() + L"\"";
@@ -470,7 +632,8 @@ void Update_FinishOnExit()
     std::memset(&info, 0, sizeof(info));
     info.cb = sizeof(info);
     PROCESS_INFORMATION process;
-    if(CreateProcessW(exe.c_str(), &args[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &info, &process))
+    if(CreateProcessW(exe.c_str(), &args[0], nullptr, nullptr, FALSE,
+                      gServer ? CREATE_NEW_CONSOLE : 0, nullptr, nullptr, &info, &process))
     {
         CloseHandle(process.hThread);
         CloseHandle(process.hProcess);
@@ -492,4 +655,5 @@ void Update_FinishOnExit()
     list.push_back(nullptr);
     execv(exe.c_str(), list.data());
 #endif
+    return 0;
 }

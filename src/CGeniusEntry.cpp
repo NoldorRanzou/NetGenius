@@ -1,6 +1,7 @@
 
 #include "../version.h"
 #include "engine/updateinstall.h"   // Paso UPD3
+#include "engine/updatecheck.h"     // Paso UPD5
 #include "engine/core/CSettings.h"
 #include <base/video/CVideoDriver.h>
 #include <base/interface/MathLib.h>
@@ -263,7 +264,7 @@ int CommanderGenius_Run(int argc, char *argv[])
             static const char* cfgNames[] = {"mode", "players", "game", "levels",
                 "fraglimit", "timelimit", "monsters", "suicide", "teams",
                 "items", "ammo", "shield", "lives", "cooplives",
-                "cheats", "votes", "run"};  // Paso 510a
+                "cheats", "votes", "run", "autoupdate"};  // Paso 510a
             for (const char* n : cfgNames)
                 if (std::string(argv[i]) == std::string("-") + n)
                     NetTest_AddArgSetting(n, argv[i + 1]);
@@ -347,6 +348,7 @@ int CommanderGenius_Run(int argc, char *argv[])
     gSettings.saveDispCfg();
 
     gLogging.textOut(FONTCOLORS::GREEN,"Tearing down thread pool...\n");
+    Update_Cancel();   // Paso UPD5: do not wait for a download that a server has not finished
     UnInitThreadPool();
 
     gLogging.closeIt();
@@ -356,7 +358,7 @@ int CommanderGenius_Run(int argc, char *argv[])
 #endif
     CrashHandler::uninit();
 
-    Update_FinishOnExit();   // Paso UPD3: nothing else is running now
+    const int exitCode = Update_FinishOnExit();   // Paso UPD3: nothing else is running now
 
 #if defined(__linux__) && !defined(ANDROID)
     // Paso LNX1: everything is saved. Leave at once, because the helper threads are still
@@ -364,9 +366,9 @@ int CommanderGenius_Run(int argc, char *argv[])
     // one crashes when SDL is unloaded under it.
     std::fflush(stdout);
     std::fflush(stderr);
-    _exit(0);
+    _exit(exitCode);
 #endif
-    return 0;
+    return exitCode;
 }
 
 
