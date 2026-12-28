@@ -24,6 +24,17 @@ void Update_Prepare();
 void Update_Start();
 
 /**
+ * @brief Update_StartServer  Paso UPD5: the dedicated server asks, many times while it is open
+ * @return                    False: it is still busy with the last question
+ */
+bool Update_StartServer();
+
+/**
+ * @brief Update_GetVersion  The version that was downloaded
+ */
+std::string Update_GetVersion();
+
+/**
  * @brief Update_SetToJoin  Paso UPD4: a server rejected us because our version is old: ask again,
  *                          and after the update call the same server
  */

@@ -61,6 +61,7 @@ int NetTest_GetClientStatus();          // Paso 187b: lives in NetTest.cpp
 std::string NetTest_GetRejectReason();  // Paso 187b
 void NetTest_StopClient();              // Paso 187b
 bool NetTest_IsOffline();               // Paso UPD2: lives in NetTest.cpp
+bool NetTest_IsDedicated();              // Paso UPD5
 std::string NetTest_GetServerIp();      // Paso UPD4: lives in NetTest.cpp
 std::string NetTest_GetCfgGame();       // Paso 115d: lives in NetTest.cpp
 static std::string sNetAutoLaunched;  // Paso 89: server game we auto started, like "1|keen1dm" ("" = none)
@@ -80,7 +81,8 @@ mGameScanner()
 
 GameLauncher::~GameLauncher()
 {
-    Update_Cancel();   // Paso UPD2
+    if(!NetTest_IsDedicated())   // Paso UPD5: a server goes on looking for updates while the game runs
+        Update_Cancel();   // Paso UPD2
 }
 
 struct ExecutableListFiller

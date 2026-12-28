@@ -214,10 +214,14 @@ static std::string readText(const std::string &json, const std::string &name, si
     return json.substr(start, end - start);
 }
 
-// The address of NetGenius-1.1.zip in the release, and its SHA-256
+// The address of NetGenius-1.1.zip (NetGenius-1.1-linux.tar.gz) in the release, and its SHA-256
 static bool findZip(const std::string &json, const std::string &version, std::string &url, std::string &sha256)
 {
+#ifdef _WIN32
     const std::string wanted = "NetGenius-" + version + ".zip";
+#else
+    const std::string wanted = "NetGenius-" + version + "-linux.tar.gz";
+#endif
 
     size_t pos = json.find("\"assets\"");
     while(pos != json.npos)
@@ -308,7 +312,7 @@ struct UpdateCheck : public Action
         std::string url, sha256;
         if(!findZip(json, version, url, sha256))
         {
-            error = "the release has no zip for it";
+            error = "the release has no download for it";
             return false;
         }
         if(!Update_CanInstall(version))
@@ -329,7 +333,7 @@ struct UpdateCheck : public Action
         const long status = getUrl(url, zip, res);
         if(status != 200)
         {
-            error = (res != CURLE_OK) ? curl_easy_strerror(res) : "the zip was not found";
+            error = (res != CURLE_OK) ? curl_easy_strerror(res) : "the download was not found";
             return false;
         }
         return Update_Unpack(zip.data, sha256, error) && !gCancel;
@@ -356,6 +360,23 @@ void Update_Start()
     gCancel = false;
     gRunning = true;
     gThreadPool->start(new UpdateCheck, "Update check", true);
+}
+
+bool Update_StartServer()
+{
+    if(gRunning || gReady)
+        return false;
+
+    gCancel = false;
+    gRunning = true;
+    gThreadPool->start(new UpdateCheck, "Update check", true);
+    return true;
+}
+
+std::string Update_GetVersion()
+{
+    std::lock_guard<std::mutex> lock(gNewsMutex);
+    return gComing;
 }
 
 void Update_SetToJoin()
@@ -420,6 +441,8 @@ bool Update_IsReady() { return false; }
 std::string Update_GetStatus() { return ""; }
 void Update_Prepare() {}
 void Update_Start() {}
+bool Update_StartServer() { return true; }
+std::string Update_GetVersion() { return ""; }
 void Update_SetToJoin() {}
 bool Update_IsToJoin() { return false; }
 bool Update_IsFinished() { return true; }

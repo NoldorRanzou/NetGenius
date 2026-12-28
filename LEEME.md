@@ -33,13 +33,13 @@ Keen Dreams no tiene multijugador.
 
 Necesitas un PC de 64 bits (x86_64) con Ubuntu 22.04, Debian 12 o algo más nuevo. Los jugadores de Linux y de Windows pueden jugar juntos.
 
-1. Descarga `NetGenius-1.0.1-linux.tar.gz` desde la página **Releases** y extráelo: `tar xzf NetGenius-1.0.1-linux.tar.gz`. Ya trae las bibliotecas que necesita.
+1. Descarga `NetGenius-1.0.2-linux.tar.gz` desde la página **Releases** y extráelo: `tar xzf NetGenius-1.0.2-linux.tar.gz`. Ya trae las bibliotecas que necesita.
 2. Abre `./NetGenius` una vez y ciérralo. Eso crea la carpeta `NetGenius` en tu carpeta personal.
 3. Pon cada juego en su propia carpeta dentro de `~/NetGenius/games`, por ejemplo `~/NetGenius/games/keen1`.
 
 El resto de esta guía es igual, con archivos `.sh` en vez de `.bat`: `./connect.sh`, `./spectate.sh`, `./host.sh` y `./startserver.sh`, que también funciona en un servidor sin pantalla. Abre `./add-to-menu.sh` si quieres tener NetGenius en tu menú de programas.
 
-En Linux, NetGenius te avisa cuando hay una versión nueva, pero la descargas tú.
+En Linux, NetGenius te avisa cuando hay una versión nueva, pero la descargas tú. El servidor dedicado sí se actualiza solo.
 
 ## Jugar online
 
@@ -97,6 +97,7 @@ Van en `server.cfg`, una por línea. Casi todas sirven también al abrir el prog
 | `maxspec` | 0 a 4 | Espectadores permitidos |
 | `specchat` | 0, 1 | 0 = los espectadores solo hablan entre ellos |
 | `votes` | 0, 1 | Los jugadores pueden votar con `!vote` |
+| `autoupdate` | 0, 1 | 1 = el servidor dedicado instala solo las versiones nuevas |
 
 En el chat, `!help` muestra las votaciones disponibles.
 
@@ -127,7 +128,10 @@ Porque alguien en el servidor ya usa ese nombre.
 Tu Keen responde de inmediato, pero un ping alto igual afecta los combates. Lo que más ayuda es un servidor cercano a todos.
 
 **¿Cómo sé si hay una versión nueva?**
-No tienes que hacer nada: al abrir NetGenius, el juego le pregunta a GitHub cuál es la versión más nueva, la descarga, la instala y se vuelve a abrir. Tus juegos, tu nombre y `server.cfg` quedan como están. Desmarca **Automatic updates** en la lista de juegos si no quieres esto. Si entras a un servidor que tiene un NetGenius más nuevo, el tuyo se actualiza y vuelve a entrar. Los servidores no se actualizan solos.
+No tienes que hacer nada: al abrir NetGenius, el juego le pregunta a GitHub cuál es la versión más nueva, la descarga, la instala y se vuelve a abrir. Tus juegos, tu nombre y `server.cfg` quedan como están. Desmarca **Automatic updates** en la lista de juegos si no quieres esto. Si entras a un servidor que tiene un NetGenius más nuevo, el tuyo se actualiza y vuelve a entrar.
+
+**¿Los servidores se actualizan solos?**
+Los servidores dedicados sí, en Windows y Linux, desde la versión 1.0.2. El servidor busca una versión nueva al abrirse y cada hora, la descarga mientras la gente juega y la instala cuando no hay nadie conectado: se cierra y se vuelve a abrir con el mismo `server.cfg`. Escribe `AUTOUPDATE OFF` en su consola si no quieres esto, y `AUTOUPDATE ON` para activarlo otra vez. Tu elección queda guardada en `server.cfg`. Si abres la partida con `host.bat`, NetGenius se actualiza como el de cualquier jugador.
 
 **El servidor se cerró o algo se ve mal. ¿Qué envío?**
 Cierra primero el servidor y después los demás juegos. Cuenta el juego, el mapa y qué hacías, y adjunta una captura y el archivo `Documentos\NetGenius\NGLog.html`. Revisa antes ese archivo, porque puede contener nombres de carpetas de tu PC.

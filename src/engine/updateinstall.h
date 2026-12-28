@@ -16,6 +16,12 @@
 std::string Update_CleanUp();
 
 /**
+ * @brief Update_SetServer  Paso UPD5: this is a dedicated server. It installs only when it restarts by itself (never
+ *                          with QUIT), and on Linux too: the players of Linux get a message instead
+ */
+void Update_SetServer();
+
+/**
  * @brief Update_CanInstall  False: only tell the player. For example if the folder can't be written, if another
  *                           NetGenius is open, or if this same version was tried before and it did not work
  */
@@ -43,8 +49,9 @@ void Update_OpenAgain(const bool sameArguments);
 
 /**
  * @brief Update_FinishOnExit  The very last thing before NetGenius ends: moves the files if there is an update
+ * @return                     The exit code: 0, or 75 = "updated": startserver.bat / startserver.sh opens the server again
  */
-void Update_FinishOnExit();
+int Update_FinishOnExit();
 
 std::string Update_Sha256(const std::string &data);
 
