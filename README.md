@@ -53,6 +53,22 @@ On Linux, NetGenius tells you when there is a new version, but you download it y
 
 **With a launcher:** [NukemNet](https://nukemnet.com/downloads) gives you a chat and a list of rooms, and starts the game for everyone. See [Play NetGenius with NukemNet](NUKEMNET.md). We recommend it for other retro games too.
 
+### Online rooms
+
+Click **Online rooms** in the game list to play without writing IP addresses.
+
+- **Create a room:** you get a code such as `K7MN-4QRT`. Send it to your friends, then choose a game and start. Rooms begin **private**: only people with the code can enter. You can make yours **public** so it appears in the list.
+- **Enter a room:** choose one from the list, or write the code.
+
+| Connection | What it does |
+|---|---|
+| Automatic | Tries UPnP and a direct connection. If they do not work, it uses the relay |
+| Direct | Lowest ping. You open UDP port 7777 by hand |
+| UPnP | Lowest ping. Your router opens the port by itself, if it allows it |
+| Relay | No open ports needed and players do not see your IP. The ping is higher |
+
+Joining by IP works as before.
+
 ## Default keys
 
 | Action | Key |
@@ -77,6 +93,9 @@ These go in `server.cfg`, one per line. Most also work as launch options with a 
 | Setting | Values | Meaning |
 | --- | --- | --- |
 | `port` | 7777 | UDP port (the `-port` launch option wins over this file) |
+| `connection` | ip | `ip` = no room, as always. `auto`, `direct`, `upnp` or `relay` = open a room with a code |
+| `public` | 0 | 1 = show the room in the public list |
+| `roomname` | | Name of the room in the list |
 | `mode` | `dm`, `coop` | Deathmatch or CO-OP |
 | `game` | folder name | Folder inside `Documents\NetGenius\games` |
 | `levels` | `1 2 3` | First level and map cycle (with commas as a launch option: `-levels 1,2,3`) |

@@ -17,6 +17,7 @@
 #include "SaveMenu.h"
 #include "achievementmenu.h"
 #include "QuitMenu.h"
+#include "RoomMenu.h"   // Paso SALA8
 #include "engine/core/CBehaviorEngine.h"
 #include "fileio/CSaveGameController.h"
 
@@ -111,6 +112,10 @@ void MainMenu::createGameMenu( const bool openedGamePlay,
     mpMenuDialog->add(new GameButton( "Team",  // Paso 301: the team menu shows the current one
                                       new OpenMenuEvent( new CTeamSelection(style) ),
                                       style) );  // Paso 143                                 
+    if (NetTest_IsRoomOpen())   // Paso SALA8: host: the code of the room
+        mpMenuDialog->add(new GameButton( "Room",
+                                          new OpenMenuEvent( new CRoomMenu(style) ),
+                                          style) );
 
     if(style == Style::VORTICON || style == Style::NONE)
     {

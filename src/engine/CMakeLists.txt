@@ -30,6 +30,7 @@ set(CXXSRC CGameLauncher.cpp
            downloadgui.cpp
            gamedownloader.cpp
            gameselector.cpp
+           roomsgui.cpp
            updatecheck.cpp
            updateinstall.cpp)
 
@@ -37,6 +38,7 @@ set(HSRC CGameLauncher.h
          downloadgui.h
          gamedownloader.h
          gameselector.h
+         roomsgui.h
          updatecheck.h
          updateinstall.h)
 

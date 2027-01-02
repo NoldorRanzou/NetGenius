@@ -67,7 +67,8 @@ bool NetTest_Init();
 void NetTest_Shutdown();
 bool NetTest_StartServer();
 void NetTest_StopServer();
-bool NetTest_Connect(const char* ip);
+bool NetTest_Connect(const char* ip);   // an IP, or the code of a room: "K7MN-4QRT"
+void NetTest_SetRoomArg(const char* name, const char* value);   // Paso SALA2
 void NetTest_StopClient();
 void NetTest_SetPort(int port);
 void NetTest_SetMaxPing(int ms);
@@ -269,6 +270,10 @@ int CommanderGenius_Run(int argc, char *argv[])
                 if (std::string(argv[i]) == std::string("-") + n)
                     NetTest_AddArgSetting(n, argv[i + 1]);
         }
+        // Paso SALA2: "-connection relay", "-public 1", "-roomname X": how others enter, or how we enter
+        for (const char* n : {"connection", "public", "roomname", "roomserver"})
+            if (std::string(argv[i]) == std::string("-") + n)
+                NetTest_SetRoomArg(n, argv[i + 1]);
                 // Paso 503b: "-name PLAYER" = my name for this time, "-team blue" = my team
         if(std::string(argv[i]) == "-name")
             SetMyPlayerNameFromLaunch(argv[i + 1]);
