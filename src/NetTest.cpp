@@ -23,6 +23,7 @@
 #include <widgets/GsMenuController.h>   // Paso K4-54c: to know if a menu is open
 #include <fileio/KeenFiles.h>
 #include "NetCrc.h"
+#include "NetPace.h"   // Paso DL1: how fast files are sent
 #include "engine/core/CBehaviorEngine.h"
 #include "../version.h"
 #include "engine/updatecheck.h"     // Paso UPD5
@@ -2499,6 +2500,15 @@ static void NetTest_CompareFileList()
 static int      gSendLevel[12]  = {0};
 static uint32_t gSendOffset[12] = {0};
 
+// Paso DL1: Server: how many pieces of a file this player can take now (see NetPace.h)
+static int NetTest_PiecesNow(const ENetPeer* peer, size_t seat, int most)
+{
+    static NetPace pace[12];
+    const int n = pace[seat].piecesNow(peer->connectID, peer->reliableDataInTransit, peer->packetsLost,
+                                       peer->roundTripTime, SDL_GetTicks());
+    return std::min(n, most);
+}
+
 // Paso 400a: Server: sends a few pieces of each requested file (called every frame)
 // Piece: 'D', level(1), where it starts(4), then up to 1000 bytes. A piece shorter than 1000 = the last one.
 static void NetTest_SendFileChunks()
@@ -2518,7 +2528,8 @@ static void NetTest_SendFileChunks()
             gSendLevel[seat] = 0;  // Player gone, or file gone: stop
             continue;
         }
-        for (int k = 0; k < 4; k++)  // At most 4 pieces per frame, so the game does not slow down
+        const int pieces = NetTest_PiecesNow(peer, seat, 4);   // Paso DL1
+        for (int k = 0; k < pieces; k++)  // At most 4 pieces per frame, so the game does not slow down
         {
             const size_t n = std::min<size_t>(1000, data.size() - gSendOffset[seat]);
             std::string msg = "D";
@@ -2562,6 +2573,9 @@ static void NetTest_SendFolderChunks()
             gSendFolderIdx[seat] = 0;  // Player gone, or the list changed: stop
             continue;
         }
+        const int pieces = NetTest_PiecesNow(peer, seat, 8);   // Paso DL1
+        if (pieces <= 0)
+            continue;  // This player's connection is busy: try again in the next frame
         const std::string name = gFolderFiles[idx].name;
         const std::string path = GetFullFileName(gKeenFiles.gameDir) + "/" + name;
         std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
@@ -2571,7 +2585,7 @@ static void NetTest_SendFolderChunks()
             continue;
         }
         file.seekg(gSendFolderOffset[seat]);
-        for (int k = 0; k < 8; k++)  // At most 8 pieces per frame
+        for (int k = 0; k < pieces; k++)  // At most 8 pieces per frame
         {
             char buf[1000];
             file.read(buf, sizeof(buf));
@@ -5771,6 +5785,40 @@ void NetTest_SendInventory(const void* data, int size, int count)
     memcpy(buf + 3, data, size * count);
     ENetPacket* packet = enet_packet_create(buf, 3 + size * count, 0);
     enet_host_broadcast(gServer, 0, packet);
+}
+
+// Paso INV1: Server, Keen 1-3: the inventories were sent 60 times per second, almost always the same ones.
+// Now: at once when something changes (4 times, in case one gets lost), and if nothing changes, 6 times per second.
+// The first second of a level, or after somebody enters or leaves, they go in every frame as before.
+void NetTest_SendInventoryIfChanged(int level, const void* data, int size, int count)
+{
+    static uint8_t sLast[8 * 256] = {0};
+    static int sLastBytes = -1, sLastLevel = -1, sFast = 0, sQuiet = 0;
+    static size_t sLastPeers = 0;
+    if (gServer == nullptr || gServer->connectedPeers == 0)
+    {
+        sLastPeers = 0;
+        return;
+    }
+    if (count > 8) count = 8;
+    if (size <= 0 || size > 255 || count < 0) return;  // Safety
+
+    const int bytes = size * count;
+    if (level != sLastLevel || gServer->connectedPeers != sLastPeers || bytes != sLastBytes)
+        sFast = 60;
+    else if (memcmp(sLast, data, bytes) != 0)
+        sFast = std::max(sFast, 4);
+    sLastLevel = level;
+    sLastPeers = gServer->connectedPeers;
+    sLastBytes = bytes;
+    memcpy(sLast, data, bytes);
+
+    if (sFast > 0)
+        sFast--;
+    else if (++sQuiet < 10)
+        return;
+    sQuiet = 0;
+    NetTest_SendInventory(data, size, count);
 }
 
 // Client: copies player i's inventory into "out". Returns false if not available.

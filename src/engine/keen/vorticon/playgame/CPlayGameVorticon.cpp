@@ -69,7 +69,7 @@ void NetTest_SendEnemies(int level, const int* xs, const int* ys,
                          const int* sprites, const int* flags, int count);
 int NetTest_GetEnemyCount(int myLevel);
 void NetTest_GetEnemy(int i, int& x, int& y, int& sprite, int& flags);
-void NetTest_SendInventory(const void* data, int size, int count);
+void NetTest_SendInventoryIfChanged(int level, const void* data, int size, int count);   // Paso INV1
 bool NetTest_GetInventory(int i, void* out, int size);
 void NetTest_SendGameInfo(bool deathmatch, int fragLimit, int timeLimit, int players, int level);
 extern bool DEATHMATCH;
@@ -1409,7 +1409,7 @@ void CPlayGameVorticon::_ponder(const float deltaT)
                   int pn = (int)std::min<size_t>(m_Player.size(), 8);
                   for (int i = 0; i < pn; i++)
                       invs[i] = m_Player[i].inventory;
-                  NetTest_SendInventory(invs, (int)sizeof(stInventory), pn);
+                  NetTest_SendInventoryIfChanged(m_Level, invs, (int)sizeof(stInventory), pn);   // Paso INV1
                   NetTest_SendGameInfo(DEATHMATCH, FRAG_LIMIT, gTimeLimitMin, pn, m_Level);
               }
 
