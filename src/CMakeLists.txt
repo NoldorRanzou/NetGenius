@@ -110,6 +110,12 @@ set(CGENIUS_SRC CGenius.cpp
 	CGeniusEntry.cpp
     misc.cpp
     NetTest.cpp
+    NetRooms.cpp
+    NetUpnp.cpp
+    relay/relay_client.c
+    relay/relay_crypto.c
+    relay/relay_list.c
+    relay/relay_protocol.c
     ${cg_obj_libs})
 
 if(IOS)
@@ -159,7 +165,7 @@ target_link_libraries (CGeniusExe PUBLIC GsKit)
 # Link ENet (red online)
 target_link_libraries (CGeniusExe PUBLIC enet)
 if(WIN32)
-    target_link_libraries (CGeniusExe PUBLIC ws2_32 winmm)
+    target_link_libraries (CGeniusExe PUBLIC ws2_32 winmm bcrypt)   # bcrypt: random numbers of the relay
 endif(WIN32)
 
 # iOS-specific linking

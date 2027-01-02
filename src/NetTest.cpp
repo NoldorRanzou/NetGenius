@@ -24,6 +24,7 @@
 #include <fileio/KeenFiles.h>
 #include "NetCrc.h"
 #include "NetPace.h"   // Paso DL1: how fast files are sent
+#include "NetRooms.h"  // Paso SALA1: rooms with a code, public list, UPnP and relay
 #include "engine/core/CBehaviorEngine.h"
 #include "../version.h"
 #include "engine/updatecheck.h"     // Paso UPD5
@@ -235,6 +236,8 @@ static void NetTest_ConsoleEvent(const std::string& text)
 }
 static bool NetTest_IsBanned(const std::string& ip);  // Paso 120b: lives further down
 static bool NetTest_IsOwnAddress(const ENetAddress& address);  // Paso BAN1: lives further down
+static ENetAddress NetTest_RealAddress(const ENetAddress& seen);  // Paso SALA5: lives further down
+static bool NetTest_IsUnknownRelay(const ENetAddress& seen);      // Paso SALA5: lives further down
 static std::string gPeerNames[12];  // Paso 180a: Server: spectator names, by connection seat (0-11)
 static std::string gSpecListNames[12];  // Paso 180c: list of spectators (names) for the TAB board
 static int gSpecListPing[12] = {0};     // Paso 180c: their pings
@@ -375,6 +378,60 @@ int NetTest_GetPort()
 {
     return gNetPort;
 }
+
+// Paso SALA2: ---------- rooms: how this PC opens them and enters them ----------
+static int gRoomConnection = NET_CONN_IP;  // How this server is reached now. IP = as always, without room
+static bool gRoomPublic = false;           // Every room starts private: only those who have the code enter
+static std::string gRoomName;              // "" = "(my name)'s room"
+static std::vector<std::string> gRoomFromArgs;  // Settings given as launch arguments: they win over server.cfg
+static std::string gRoomNews;              // What the router said the last time
+static int gJoinConnection = NET_CONN_AUTO;     // How we enter the rooms of others
+std::string GetMyPlayerName();             // lives in MainMenu.cpp
+
+// One setting of the room. Returns false if the name is not one of them.
+static bool NetTest_SetRoomOption(const std::string& name, const std::string& value)
+{
+    if (name == "connection")
+    {
+        int c = 0;
+        if (NetRooms_ReadConnection(value, c))
+            gRoomConnection = c;
+        else
+            printf("connection: use ip, auto, direct, upnp or relay\n");
+    }
+    else if (name == "public")
+        gRoomPublic = (value == "1" || value == "on" || value == "ON");
+    else if (name == "roomname")
+    {
+        gRoomName.clear();
+        for (char c : value)
+            if (c >= 32 && c < 127 && gRoomName.size() < 32)
+                gRoomName.push_back(c);
+    }
+    else if (name == "roomserver")
+        NetRooms_SetMaster(value);
+    else
+        return false;
+    return true;
+}
+
+// CGeniusEntry.cpp: "-connection relay", "-public 1", "-roomname X", "-roomserver X"
+void NetTest_SetRoomArg(const char* name, const char* value)
+{
+    if (!NetTest_SetRoomOption(name, value))
+        return;
+    gRoomFromArgs.push_back(name);
+    if (std::string(name) == "connection" && gRoomConnection != NET_CONN_IP)
+        gJoinConnection = gRoomConnection;
+}
+
+static std::string NetTest_RoomName()
+{
+    if (!gRoomName.empty())
+        return gRoomName;
+    return gDedicated ? std::string("NetGenius server") : GetMyPlayerName() + "'s room";
+}
+// Paso SALA2: ---------- end ----------
 
 // Result of starting the server: 0 = not tried, 1 = OK, 2 = failed
 static int gServerStartResult = 0;
@@ -563,7 +620,12 @@ static void NetTest_LoadServerConfig()
                "maxspec 4\n"
                "specchat 1\n"
                "votes 1\n"    // Paso K4-75c
-               "autoupdate 1\n";   // Paso UPD5
+               "autoupdate 1\n"   // Paso UPD5
+               "# Room: connection ip = as always, no code. auto, direct, upnp or relay = a room with a code.\n"  // Paso SALA2
+               "# public 1 = the room is also in the list that everybody sees.\n"
+               "connection ip\n"
+               "public 0\n"
+               "roomname NetGenius server\n";
         printf("server.cfg not found: an example was written. Using the defaults.\n");
         fflush(stdout);
         return;
@@ -602,6 +664,8 @@ static void NetTest_LoadServerConfig()
             while (nums >> lv)
                 gCfgLevels.push_back(lv);
         }
+        else if (std::find(gRoomFromArgs.begin(), gRoomFromArgs.end(), name) != gRoomFromArgs.end()) {}  // Paso SALA2
+        else if (NetTest_SetRoomOption(name, value)) {}  // Paso SALA2
         else if (NetTest_SetDMOption(name, value)) {}  // Paso 115e: fraglimit, timelimit, monsters...
         else
             printf("server.cfg: unknown setting '%s' (ignored)\n", name.c_str());
@@ -810,6 +874,27 @@ int NetTest_NextCycleLevel(int current)
     return -1;  // None of the levels exists
 }
 // Creates the server on port 7777, for up to 8 players.
+static const uint16_t NET_PROTOCOL_VERSION = 9;  // (6 = Paso K4-75b, 8 = Paso K5-5, 9 = Paso RUN1) Step 92: raise this number every time the network code changes (Paso 413: file transfer)
+
+// Paso SALA2: opens the room of this server, if it has one
+static void NetTest_OpenRoom()
+{
+    gRoomNews.clear();
+    if (gServer == nullptr || gRoomConnection == NET_CONN_IP)
+        return;
+    std::string keyFile;
+    if (gDedicated)   // A dedicated server keeps its code after closing and opening
+    {
+        char* base = SDL_GetBasePath();
+        keyFile = std::string(base ? base : "") + "room_" + std::to_string(gNetPort) + ".key";
+        if (base)
+            SDL_free(base);
+    }
+    NetRooms_OpenHost(gServer, gRoomConnection, NET_PROTOCOL_VERSION, keyFile);
+    NetTest_ServerLog(std::string("ROOM: connection ") + NetRooms_ConnectionName(gRoomConnection)
+        + (gRoomPublic ? ", public" : ", private"));
+}
+
 bool NetTest_StartServer()
 {
     NetTest_OpenConsole();        // Paso 114a: console first, so it can show the config messages
@@ -832,6 +917,7 @@ bool NetTest_StartServer()
     gLogging.textOut(FONTCOLORS::GREEN, "[NET] Server created on port " + std::to_string(gNetPort) + "\n");
     NetTest_ServerLog("SERVER STARTED on port " + std::to_string(gNetPort));  // Paso 113a
     NetTest_OpenConsole();  // Paso 119a
+    NetTest_OpenRoom();     // Paso SALA2
     return true;
 }
 
@@ -862,6 +948,7 @@ void NetTest_StopServer()
         // Tell every client "goodbye" right away
         for (size_t p = 0; p < gServer->peerCount; p++)
             enet_peer_disconnect_now(&gServer->peers[p], 0);
+        NetRooms_CloseHost(gDedicated && Update_IsReady());   // Paso SALA2: an update opens again: the room waits
         enet_host_destroy(gServer);
         gServer = nullptr;
         gInput.releaseRemoteControl();   // Paso OFF1
@@ -869,12 +956,168 @@ void NetTest_StopServer()
     }
 }
 
-// Tries to connect to a server (ip example: "127.0.0.1")
+// Paso SALA4: ---------- entering a room with its code ----------
+// First the code is asked to the server of the rooms. It says how to reach the host: then we call with ENet
+// to the host itself, or to the relay, and from there everything is the same as with an IP.
+static bool gRoomJoin = false;        // We are entering (or already entered) with a code
+static bool gRoomFailed = false;      // It did not work
+static bool gRoomAgain = false;       // We were inside: this is a reconnection
+static bool gRoomIn = false;          // ENet reached the host
+static Uint32 gRoomSince = 0;         // When this try started
+static NetJoinState gRoomState = NET_JOIN_NONE;
+static bool gRoomRejected = false;    // gRejectReason is ours, not of the host
+
+static bool NetTest_CallAddress(const ENetAddress& address)
+{
+    gPeer = enet_host_connect(gClient, &address, 3, gWantSpectate ? 1 : 0);
+    gConnectStart = SDL_GetTicks();
+    return gPeer != nullptr;
+}
+
+static bool NetTest_ConnectRoom(const std::string& code)
+{
+    ENetAddress any;   // Our own door: it must be open before asking
+    any.host = ENET_HOST_ANY;
+    any.port = 0;
+    gClient = enet_host_create(&any, 1, 3, 0, 0);
+    if (gClient == nullptr)
+    {
+        gLogging.textOut(FONTCOLORS::RED, "[NET] Could not create client\n");
+        return false;
+    }
+    gRoomJoin = true;
+    gRoomFailed = false;
+    gRoomIn = false;
+    gRoomState = NET_JOIN_ASKING;
+    gRoomSince = SDL_GetTicks();
+    gConnectStart = gRoomSince;
+    gServerRun = false;
+    gServerFriendlyFire = -1;
+    gServerIp = code;
+    NetRooms_OpenJoin(gClient, code, gJoinConnection, NET_PROTOCOL_VERSION);
+    gLogging.textOut(FONTCOLORS::GREEN, "[NET] Entering the room with the code...\n");   // The code is not written: logs are shared
+    return true;
+}
+
+// The room cannot be entered: say why. While we come back after losing the connection we only try again
+static void NetTest_RoomFail(const std::string& why)
+{
+    gRoomFailed = true;
+    gLogging.textOut(FONTCOLORS::RED, "[NET] Room: " + why + "\n");
+    if (!gRoomAgain)
+    {
+        gRejectReason = why;
+        gRoomRejected = true;
+    }
+}
+
+// Every frame
+static void NetTest_RoomTick()
+{
+    if (!gRoomJoin || gClient == nullptr || gRoomFailed)
+        return;
+    if (gPeer != nullptr && gPeer->state == ENET_PEER_STATE_CONNECTED)
+        gRoomIn = true;
+    if (gRoomIn && gRoomState == NET_JOIN_DIRECT)
+        return;   // Direct and inside: the server of the rooms has nothing else to do
+    ENetAddress address;
+    const NetJoinState before = gRoomState;
+    gRoomState = NetRooms_UpdateJoin(address);
+    if (gRoomState != before)
+        gLogging.textOut(FONTCOLORS::GREEN, "[NET] Room: step " + std::to_string((int)gRoomState) + "\n");
+    switch (gRoomState)
+    {
+    case NET_JOIN_DIRECT:
+        if (gPeer == nullptr)
+            NetTest_CallAddress(address);
+        else if (NetRooms_JoinHostLoading())
+            gConnectStart = SDL_GetTicks();   // It can't answer now: the time does not count
+        else if (SDL_GetTicks() - gConnectStart > 3000 && NetRooms_JoinUseRelay())
+        {
+            enet_peer_disconnect_now(gPeer, 0);   // Never two tries at once
+            gPeer = nullptr;
+            gRoomState = NET_JOIN_ASKING;
+            gLogging.textOut(FONTCOLORS::GREEN, "[NET] Room: direct did not work, now through the relay\n");
+        }
+        else if (SDL_GetTicks() - gConnectStart > 10000)
+            NetTest_RoomFail("THE HOST CANNOT BE REACHED. TRY RELAY");
+        break;
+    case NET_JOIN_RELAY:
+        if (gPeer == nullptr)
+            NetTest_CallAddress(address);
+        else if (!gRoomIn && SDL_GetTicks() - gConnectStart > 10000)
+            NetTest_RoomFail("THE HOST DOES NOT ANSWER");
+        break;
+    case NET_JOIN_LOST:
+        gLogging.textOut(FONTCOLORS::RED, "[NET] Room: the relay stopped answering\n");
+        if (gPeer != nullptr)
+            enet_peer_disconnect_now(gPeer, 0);   // The screen says "connection lost" and tries again
+        if (!gRoomIn)
+            NetTest_RoomFail("THE RELAY DOES NOT ANSWER");
+        gRoomFailed = true;
+        break;
+    case NET_JOIN_FAILED:
+    {
+        uint16_t hostVersion = 0;
+        std::string why = NetRooms_GetJoinError(hostVersion);
+        if (hostVersion != 0)   // The same words as the host itself, so the automatic update also works here
+        {
+            why = "MOD VERSION " + std::to_string(NET_PROTOCOL_VERSION) + ", SERVER USES " + std::to_string(hostVersion);
+            gRoomAgain = false;
+        }
+        NetTest_RoomFail(why);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+// What the game list shows while we connect
+std::string NetTest_GetConnectText()
+{
+    if (gRoomJoin && gPeer == nullptr)
+    {
+        if (gRoomState == NET_JOIN_LOADING)
+            return "THE HOST IS LOADING A LEVEL...";
+        if (gRoomState == NET_JOIN_SILENT)
+            return "THE HOST DOES NOT ANSWER, WAITING...";
+        return "ENTERING ROOM " + gServerIp + "...";
+    }
+    if (gRoomJoin)
+        return (gRoomState == NET_JOIN_RELAY ? "CONNECTING BY RELAY TO " : "CONNECTING TO ") + gServerIp + "...";
+    return "CONNECTING TO SERVER...";
+}
+
+// true = what NetTest_GetRejectReason says happened before reaching the host
+bool NetTest_IsRoomError()
+{
+    return gRoomRejected;
+}
+
+// Tries to connect to a server (ip example: "127.0.0.1", or the code of a room: "K7MN-4QRT")
 bool NetTest_Connect(const char* ip)
 {
     gServerFull = false;  // New attempt: forget any old "server full"
     gPingKicked = false;  // New attempt: forget any old kick
     gRejectReason.clear();  // Step 93: new attempt: forget any old rejection
+    gRoomRejected = false;
+    gRoomJoin = false;      // Paso SALA4
+    std::string code;
+    if (std::string(ip).find('-') == 4 && NetRooms_ReadCode(ip, code))
+        return NetTest_ConnectRoom(code);
+    const std::string typed = ip;
+    if (typed.size() == 9 && typed.find('-') == 4 && typed.find('.') == std::string::npos)
+    {
+        // It looks like a code, but it has a letter that codes never use: say it, do not call an address that does not exist
+        gClient = enet_host_create(nullptr, 1, 3, 0, 0);
+        if (gClient == nullptr)
+            return false;
+        gRoomJoin = true;
+        gServerIp = typed;
+        NetTest_RoomFail("THAT CODE IS NOT WELL WRITTEN");
+        return true;
+    }
     gClient = enet_host_create(nullptr, 1, 3, 0, 0);  // Paso 142: 3 channels
     if (gClient == nullptr)
     {
@@ -907,6 +1150,8 @@ void NetTest_StopClient()
     {
         if (gPeer != nullptr)
             enet_peer_disconnect_now(gPeer, 0);  // Tell the server "goodbye" right away
+        NetRooms_LeaveJoin();   // Paso SALA4
+        gRoomJoin = false;
         enet_host_destroy(gClient);
         gClient = nullptr;
         gPeer = nullptr;
@@ -1927,7 +2172,6 @@ std::string NetTest_CleanTyped(const std::string& raw)
 }
 
 // Checks one host's "mailbox" for network events. Never blocks.
-static const uint16_t NET_PROTOCOL_VERSION = 9;  // (6 = Paso K4-75b, 8 = Paso K5-5, 9 = Paso RUN1) Step 92: raise this number every time the network code changes (Paso 413: file transfer)
 
 // Step 94: adds one game file to a fingerprint (a missing file simply does not count)
 static uint32_t NetTest_FileCrc(const std::string& name, uint32_t crc)
@@ -3172,22 +3416,25 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                 std::string("[NET] ") + who + ": connection established!\n");
             if (host == gServer)  // Only the server greets new players
             {
+                // Paso SALA5: through the relay everybody has its address: use the real one of the player
+                const ENetAddress realAddress = NetTest_RealAddress(event.peer->address);
                 char ipText[64] = {0};
-                enet_address_get_host_ip(&event.peer->address, ipText, sizeof(ipText));
-                NetTest_ServerLog(std::string("CONNECTION from ") + ipText);  // Paso 113b
-                NetTest_ConsoleEvent(std::string("CONNECTION from ") + ipText);  // Paso CON1
+                enet_address_get_host_ip(&realAddress, ipText, sizeof(ipText));
+                const std::string way = NetRooms_IsRelayAddress(event.peer->address) ? " (relay)" : "";
+                NetTest_ServerLog(std::string("CONNECTION from ") + ipText + way);  // Paso 113b
+                NetTest_ConsoleEvent(std::string("CONNECTION from ") + ipText + way);  // Paso CON1
                                 // Paso K4-42a: a player that stops answering is dropped after ~8 s (ENet waits up to 30 s by default)
                 enet_peer_timeout(event.peer, 0, 3000, 8000);
                 // Paso K4-42b: the same PC connects again while its old connection still hangs (crash, failed join):
                 // an old connection from the same address, silent for 3+ seconds, is dropped right away
                 // Paso BAN1: not for players of a relay: they all share our own address and are different people
-                const bool ownAddress = NetTest_IsOwnAddress(event.peer->address);
+                const bool ownAddress = NetTest_IsOwnAddress(realAddress) || NetTest_IsUnknownRelay(event.peer->address);
                 for (size_t p = 0; p < gServer->peerCount && !ownAddress; p++)
                 {
                     ENetPeer* old = &gServer->peers[p];
                     if (old == event.peer || old->state != ENET_PEER_STATE_CONNECTED)
                         continue;
-                    if (old->address.host != event.peer->address.host)
+                    if (NetTest_RealAddress(old->address).host != realAddress.host)
                         continue;   // Another PC
 		                    // How long this old connection has been silent (0 if it just spoke)
                     const enet_uint32 nowMs = gServer->serviceTime;
@@ -4201,7 +4448,10 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
             gLogging.textOut(FONTCOLORS::GREEN,
                 std::string("[NET] ") + who + ": disconnected\n");
             if (host == gServer)
+            {
                 NetTest_ServerForgetPeer(event.peer);   // Paso K4-42c
+                NetRooms_Release(event.peer->address);  // Paso SALA5: its place in the relay is free
+            }
             break;
 
         default:
@@ -4680,9 +4930,123 @@ static void NetTest_ConsolePrint(const std::string& text)
 static std::string NetTest_PeerIp(ENetPeer* peer)
 {
     char ipText[64] = {0};
-    enet_address_get_host_ip(&peer->address, ipText, sizeof(ipText));
+    const ENetAddress real = NetTest_RealAddress(peer->address);   // Paso SALA5
+    enet_address_get_host_ip(&real, ipText, sizeof(ipText));
     return ipText;
 }
+
+// Paso SALA5: who is really there. Through the relay, only the host knows the address of each player:
+// it is for the bans, and it is never sent to the others
+static ENetAddress NetTest_RealAddress(const ENetAddress& seen)
+{
+    ENetAddress real = seen;
+    NetRooms_RealAddress(seen, real);
+    return real;
+}
+// true = it comes from the relay, but we do not know who it is: its address is the one of everybody
+static bool NetTest_IsUnknownRelay(const ENetAddress& seen)
+{
+    ENetAddress real;
+    return NetRooms_IsRelayAddress(seen) && !NetRooms_RealAddress(seen, real);
+}
+
+// Paso SALA5: Server: every frame
+static void NetTest_RoomHostTick()
+{
+    if (gServer == nullptr || !NetRooms_IsHostOpen())
+        return;
+    NetRooms_UpdateHost();
+    ENetAddress lost;
+    while (NetRooms_TakeLost(lost))   // The relay does not work for this player any more
+        for (size_t p = 0; p < gServer->peerCount; p++)
+        {
+            ENetPeer* peer = &gServer->peers[p];
+            if (peer->state != ENET_PEER_STATE_DISCONNECTED && peer->address.host == lost.host && peer->address.port == lost.port)
+            {
+                NetTest_ServerForgetPeer(peer);
+                enet_peer_disconnect_now(peer, 0);
+            }
+        }
+
+    NetRoomInfo info;
+    info.name = NetTest_RoomName();
+    info.version = NETGENIUS_VERSION;
+    info.maxPlayers = gServerMaxPlayers;
+    info.dedicated = gDedicated;
+    info.deathmatch = DEATHMATCH;
+    info.teams = DEATHMATCH && gTeams;
+    if (gNetGameReady)
+    {
+        info.episode = gKeenFiles.exeFile.getEpisode();
+        info.folder = NetTest_GameFolderName();
+    }
+    info.playing = gServerKeensTime != 0 && SDL_GetTicks() - gServerKeensTime < 3000;
+    info.level = info.playing ? gServerGameLevel : 0;
+    for (int i = 0; i < 8; i++)
+        if (gSlotUsed[i])
+            info.players++;
+    for (size_t p = 0; p < gServer->peerCount; p++)
+        if (gServer->peers[p].state == ENET_PEER_STATE_CONNECTED &&
+            (int)(intptr_t)gServer->peers[p].data == NET_SPECTATOR_SLOT)
+            info.spectators++;
+    NetRooms_SetPublic(gRoomPublic, info);
+
+    const std::string news = NetRooms_TakeNews();
+    if (!news.empty())
+    {
+        gRoomNews = news;
+        gLogging.textOut(FONTCOLORS::GREEN, "[NET] " + news + "\n");
+        NetTest_ConsoleEvent(news);
+    }
+    static std::string lastCode;
+    const std::string code = NetRooms_GetCode();
+    if (code != lastCode)
+    {
+        lastCode = code;
+        if (!code.empty())
+            NetTest_ConsoleEvent("Room code: " + code + (gRoomPublic ? "   (public)" : "   (private)"));
+    }
+}
+
+// Paso SALA6: ---------- what the windows of the game use ----------
+// Opens this PC as a host, from the game list. Afterwards the player chooses a game, as with "-server"
+bool NetTest_HostRoom(int connection, bool isPublic, const std::string& name)
+{
+    NetTest_StopClient();
+    NetTest_StopServer();
+    for (int i = 1; i < 8; i++)
+        gSlotUsed[i] = false;
+    gRoomConnection = connection;
+    gRoomPublic = isPublic;
+    gRoomName = name;
+    return NetTest_StartServer();
+}
+bool NetTest_IsRoomOpen()                    { return gServer != nullptr && NetRooms_IsHostOpen(); }
+std::string NetTest_GetRoomCode()            { return NetRooms_GetCode(); }
+std::string NetTest_GetRoomNews()            { return gRoomNews; }
+int  NetTest_GetRoomConnection()             { return NetRooms_GetHostConnection(); }
+bool NetTest_IsRoomPublic()                  { return gRoomPublic; }
+void NetTest_SetRoomPublic(bool isPublic)    { gRoomPublic = isPublic; }
+bool NetTest_IsRoomListed()                  { return NetRooms_IsListed(); }
+int  NetTest_GetNetVersion()                 { return NET_PROTOCOL_VERSION; }
+
+// Enters another room, or a server with its IP. Everything of an older server is forgotten
+bool NetTest_JoinRoom(const std::string& code, int connection)
+{
+    NetTest_StopClient();
+    NetTest_StopServer();
+    gJoinConnection = connection;
+    gRoomAgain = false;
+    gWasConnected = false;
+    gGameDeathmatch = -1;
+    gMySlot = -1;
+    gActiveMask = 0xFF;
+    gInLine = false;
+    gServerGameEpisode = 0;
+    gServerGameFolder.clear();
+    return NetTest_Connect(code.c_str());
+}
+// Paso SALA6: ---------- end ----------
 
 // Paso 119d: send a connection away with a reason (players and spectators)
 static void NetTest_KickPeer(ENetPeer* peer, const std::string& reason)
@@ -4812,6 +5176,8 @@ static void NetTest_ConsoleCommand(const std::string& line)
         NetTest_ConsolePrint("RUN 0/1         0 = nobody can run, 1 = the RUN key works (at once)");
         NetTest_ConsolePrint("                (Deathmatch options: used from the next map)");
         NetTest_ConsolePrint("COOPLIVES 1/2/3/4/5/9  lives in CO-OP (used from the next campaign)");
+        NetTest_ConsolePrint("ROOM            show the code of the room");   // Paso SALA5
+        NetTest_ConsolePrint("PUBLIC ON/OFF   put the room in the public list, or take it out");
         NetTest_ConsolePrint("SHOW / HIDE     show or hide the game window");
         NetTest_ConsolePrint("QUIT            close the server");
         NetTest_ConsolePrint("MAXPING ms      kick players above this ping (0 = no limit)");
@@ -4854,7 +5220,7 @@ static void NetTest_ConsoleCommand(const std::string& line)
             else
                 continue;  // Being rejected: not really here
             NetTest_ConsolePrint("[" + std::to_string(p + 1) + "] " + who + "  ping " + std::to_string(peer->roundTripTime)
-                + "  ip " + NetTest_PeerIp(peer));
+                + "  ip " + NetTest_PeerIp(peer) + (NetRooms_IsRelayAddress(peer->address) ? "  (relay)" : ""));
             count++;
         }
         NetTest_ConsolePrint(std::to_string(count) + " connected");
@@ -4923,7 +5289,8 @@ static void NetTest_ConsoleCommand(const std::string& line)
         const int slot = (int)(intptr_t)peer->data;
         const std::string name = (slot >= 0 && slot < 8) ? NetTest_GetPlayerName(slot)
             : (!gPeerNames[id - 1].empty() ? gPeerNames[id - 1] : std::string("SPECTATOR"));
-        if (NetTest_IsOwnAddress(peer->address))  // Paso BAN1: banning it would ban everybody who uses the relay
+        // Paso SALA5: through our relay the real address is known, so there the ban works as always
+        if (NetTest_IsOwnAddress(NetTest_RealAddress(peer->address)) || NetTest_IsUnknownRelay(peer->address))  // Paso BAN1: banning it would ban everybody who uses the relay
         {
             NetTest_ConsolePrint(name + " comes from this PC's own address, like everybody in NukemNet's relay: the real IP is not known.");
             NetTest_ConsolePrint("Only kicked, not banned. To keep this player out, also remove them from the NukemNet room.");
@@ -5115,6 +5482,33 @@ static void NetTest_ConsoleCommand(const std::string& line)
             NetTest_ConsolePrint("Saved. It is used from the next map.");
         }
         NetTest_ConsoleCommand("CONFIG");  // Show all the settings
+    }
+    else if (cmd == "ROOM" || cmd == "PUBLIC")  // Paso SALA5
+    {
+        std::string arg = rest;
+        for (char& c : arg)
+            c = (char)toupper((unsigned char)c);
+        if (!NetRooms_IsHostOpen())
+        {
+            NetTest_ConsolePrint("This server has no room: players enter with the IP.");
+            NetTest_ConsolePrint("Write \"connection auto\" in server.cfg and open it again to have a code.");
+            return;
+        }
+        if (cmd == "PUBLIC" && !arg.empty())
+        {
+            gRoomPublic = NetTest_IsOn(arg);
+            if (!NetTest_SaveCfgSetting("public", gRoomPublic ? "1" : "0"))
+                NetTest_ConsolePrint("It could not be saved in server.cfg: it is only for this time");
+        }
+        const std::string code = NetRooms_GetCode();
+        NetTest_ConsolePrint("Room \"" + NetTest_RoomName() + "\"   code " + (code.empty() ? std::string("(waiting for the room server)") : code)
+            + "   connection " + NetRooms_ConnectionName(gRoomConnection) + (gRoomPublic ? "   PUBLIC" : "   PRIVATE"));
+        if (gRoomPublic && !NetRooms_IsListed())
+            NetTest_ConsolePrint("It is not in the public list yet.");
+        if (gRoomPublic && gRoomConnection != NET_CONN_RELAY)
+            NetTest_ConsolePrint("Those who see the list can learn the IP of this server. With \"connection relay\" they can't.");
+        if (!gRoomNews.empty())
+            NetTest_ConsolePrint(gRoomNews);
     }
     else if (cmd == "AUTOUPDATE")  // Paso UPD5
     {
@@ -5414,6 +5808,8 @@ void NetTest_Update()
             if (t) SDL_DetachThread(t);
         }
     }
+    NetTest_RoomHostTick();   // Paso SALA5
+    NetTest_RoomTick();       // Paso SALA4
     NetTest_ServiceHost(gServer, "Server");
     NetTest_ProcessJoinQueue();  // Paso 184
     NetTest_SendServerGame();  // Paso 88
@@ -5980,7 +6376,7 @@ bool NetTest_GetGameInfo(int& deathmatch, int& fragLimit, int& timeLimit, int& p
 // 0 = not a client, 1 = waiting, 2 = connected, 3 = cannot connect, 4 = connection lost
 int NetTest_GetClientStatus()
 {
-    if (gClient == nullptr || gPeer == nullptr)
+    if (gClient == nullptr || (gPeer == nullptr && !gRoomJoin))
         return 0;
     if (gServerFull)
         return 5;  // The server said it is full
@@ -5988,13 +6384,15 @@ int NetTest_GetClientStatus()
         return 6;  // The server kicked us: ping too high
     if (!gRejectReason.empty())
         return 7;  // Step 93: the server rejected us: different game files
-    if (gPeer->state == ENET_PEER_STATE_CONNECTED)
+    if (gPeer != nullptr && gPeer->state == ENET_PEER_STATE_CONNECTED)
     {
         gWasConnected = true;
         return 2;
     }
     if (gWasConnected)
         return 4;
+    if (gRoomJoin)   // Paso SALA4: the steps before the connection have their own times
+        return gRoomFailed ? 3 : 1;
     if (SDL_GetTicks() - gConnectStart > 10000)  // 10 seconds without answer
         return 3;
     return 1;
@@ -6056,6 +6454,10 @@ void NetTest_Reconnect()
     const std::string ip = gServerIp;  // Keep a copy: StopClient closes everything
     if (ip.empty())
         return;
+    // Paso SALA4: a room needs some steps before the connection: do not start again in the middle of them
+    if (gRoomJoin && !gRoomFailed && !gRoomIn && SDL_GetTicks() - gRoomSince < 15000)
+        return;
+    gRoomAgain = true;
     NetTest_StopClient();
     gWasConnected   = false;  // Fresh start for the status messages
     gGameDeathmatch = -1;     // Wait for new game settings

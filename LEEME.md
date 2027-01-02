@@ -53,6 +53,22 @@ En Linux, NetGenius te avisa cuando hay una versión nueva, pero la descargas t�
 
 **Con un lanzador:** [NukemNet](https://nukemnet.com/downloads) te da un chat y una lista de salas, y abre el juego a todos. Mira [Jugar NetGenius con NukemNet](NUKEMNET_ES.md). También lo recomendamos para otros juegos retro.
 
+### Salas online
+
+Haz clic en **Online rooms** en la lista de juegos para jugar sin escribir direcciones IP.
+
+- **Crear una sala** (*Create a room*): recibes un código, por ejemplo `K7MN-4QRT`. Envíalo a tus amigos, elige un juego y ábrelo. Las salas comienzan **privadas**: solo entra quien tiene el código. Puedes hacer **pública** la tuya para que salga en la lista.
+- **Entrar a una sala:** elige una de la lista o escribe el código.
+
+| Conexión | Qué hace |
+|---|---|
+| Automatic | Prueba UPnP y la conexión directa. Si no funcionan, usa el relay |
+| Direct | El ping más bajo. Abres el puerto UDP 7777 a mano |
+| UPnP | El ping más bajo. Tu router abre el puerto solo, si lo permite |
+| Relay | No hay que abrir puertos y los jugadores no ven tu IP. El ping es más alto |
+
+Entrar por IP funciona igual que antes.
+
 ## Teclas iniciales
 
 | Acción | Tecla |
@@ -77,6 +93,9 @@ Van en `server.cfg`, una por línea. Casi todas sirven también al abrir el prog
 | Opción | Valores | Qué hace |
 | --- | --- | --- |
 | `port` | 7777 | Puerto UDP (la opción `-port` al abrir el programa le gana a este archivo) |
+| `connection` | ip | `ip` = sin sala, como siempre. `auto`, `direct`, `upnp` o `relay` = abre una sala con código |
+| `public` | 0 | 1 = muestra la sala en la lista pública |
+| `roomname` | | Nombre de la sala en la lista |
 | `mode` | `dm`, `coop` | Deathmatch o CO-OP |
 | `game` | nombre de carpeta | Carpeta dentro de `Documentos\NetGenius\games` |
 | `levels` | `1 2 3` | Primer nivel y ciclo de mapas (con comas al abrir el programa: `-levels 1,2,3`) |

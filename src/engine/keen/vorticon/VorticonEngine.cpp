@@ -40,6 +40,7 @@
 
 bool NetTest_GetGameInfo(int& deathmatch, int& fragLimit, int& timeLimit, int& players);
 int NetTest_GetClientStatus();
+std::string NetTest_GetRoomCode();   // Paso SALA8: lives in NetTest.cpp ("" = no room)
 Uint32 NetTest_GetServerSilence();   // Paso K4-68f: lives in NetTest.cpp
 void NetTest_Reconnect();
 void NetTest_StopClient();
@@ -545,6 +546,8 @@ void VorticonEngine::render()
         gNetNotice = (NetTest_GetServerStartResult() == 1)
             ? "SERVER SUCCESSFULLY INITIALIZED"
             : "SERVER FAILED TO INITIALIZE";
+        if (!NetTest_GetRoomCode().empty())
+            gNetNotice = "YOUR ROOM IS OPEN: " + NetTest_GetRoomCode();   // Paso SALA8
         gNetNoticeUntil = SDL_GetTicks() + 5000;  // Show it for 5 seconds
     }
 

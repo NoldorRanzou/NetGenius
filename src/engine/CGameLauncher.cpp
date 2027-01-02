@@ -63,6 +63,11 @@ void NetTest_StopClient();              // Paso 187b
 bool NetTest_IsOffline();               // Paso UPD2: lives in NetTest.cpp
 bool NetTest_IsDedicated();              // Paso UPD5
 std::string NetTest_GetServerIp();      // Paso UPD4: lives in NetTest.cpp
+std::string NetTest_GetConnectText();   // Paso SALA4
+bool NetTest_IsRoomError();             // Paso SALA4
+bool NetTest_IsRoomOpen();              // Paso SALA7
+bool NetTest_IsRoomPublic();            // Paso SALA7
+std::string NetTest_GetRoomCode();      // Paso SALA7
 std::string NetTest_GetCfgGame();       // Paso 115d: lives in NetTest.cpp
 static std::string sNetAutoLaunched;  // Paso 89: server game we auto started, like "1|keen1dm" ("" = none)
 void NetTest_DownloadServerFolder();     // Paso 412b: lives in NetTest.cpp
@@ -274,11 +279,17 @@ bool GameLauncher::setupMenu()
                        "by Noldor Ranzou\n"
                        "based on Commander Genius " CGVERSION "\n");
 
+    // Paso SALA7: the public rooms, entering with a code, and opening a room
+    mLauncherDialog.add(
+                new GsButton("Online rooms",
+                             GsRect<float>(0.55f, 0.555f, 0.40f, 0.055f),
+                             [this]() { mRoomsGui.open(); }));
+
 #ifdef DOWNLOADER
     // Paso UPD2: the option to get new versions. Added last: the numbers used in setSelection stay the same
     mpUpdateButton = mLauncherDialog.add(
                 new GsButton(updateButtonText(),
-                             GsRect<float>(0.55f, 0.61f, 0.40f, 0.045f),
+                             GsRect<float>(0.55f, 0.625f, 0.40f, 0.045f),
                              [this]()
                              {
                                  Update_SetEnabled(!Update_IsEnabled());
@@ -1123,6 +1134,15 @@ void GameLauncher::ponder(const float deltaT)
         mLauncherDialog.enable(true);
     }
 
+    // Paso SALA7: the window of the rooms
+    if(mRoomsGui.isOpen())
+    {
+        mRoomsGui.ponder();
+        if(mRoomsGui.takeJoining())
+            sNetAutoLaunched.clear();   // Another host: its game also starts by itself, even if it is the same one
+        return;
+    }
+
     // Button should disabled unless a game was selected
     if(mpStartButton && mpGSSelList)
     {
@@ -1146,7 +1166,7 @@ void GameLauncher::ponder(const float deltaT)
             const std::string why = (st == 5) ? std::string("SERVER FULL") : NetTest_GetRejectReason();
             NetTest_StopClient();  // Hang up: there is no game to join
             gLogging.textOut("[NET] Refused by server: " + why + "\n");
-            showMessageBox("REJECTED BY SERVER:\n" + why);
+            showMessageBox((NetTest_IsRoomError() ? "COULD NOT ENTER THE ROOM:\n" : "REJECTED BY SERVER:\n") + why);
             return;
         }
     }
@@ -1417,6 +1437,12 @@ void GameLauncher::render()
         return;
     }
 
+    if(mRoomsGui.isOpen())   // Paso SALA7
+    {
+        mRoomsGui.render();
+        return;
+    }
+
     if(!mDonePatchSelection && mChosenGame < 0)
     {
         // If GameScanner is running, don't do anything else
@@ -1450,9 +1476,18 @@ void GameLauncher::render()
         if (st == 1 || (st == 2 && netGameKey != sNetAutoLaunched))  // Paso K4-31b
         {
             auto &font = gGraphics.getFontLegacy(0);
-            const std::string txt = (st == 1) ? "CONNECTING TO SERVER..." : "CONNECTED! WAITING FOR THE SERVER GAME...";
+            const std::string txt = (st == 1) ? NetTest_GetConnectText() : "CONNECTED! WAITING FOR THE SERVER GAME...";
             font.drawFont(gVideoDriver.getBlitSurface(), txt + "  (ESC = CANCEL)", 8, 8, true);
         }
+    }
+
+    // Paso SALA7: Host: the room is open and it waits for a game
+    if (NetTest_IsRoomOpen() && mChosenGame < 0)
+    {
+        const std::string code = NetTest_GetRoomCode();
+        gGraphics.getFontLegacy(0).drawFont(gVideoDriver.getBlitSurface(),
+            "YOUR ROOM: " + (code.empty() ? std::string("WAITING FOR THE CODE...") : code)
+            + (NetTest_IsRoomPublic() ? "  (PUBLIC)" : "  (PRIVATE)") + "  CHOOSE A GAME", 8, 8, true);
     }
 }
 

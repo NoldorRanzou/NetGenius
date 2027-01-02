@@ -13,6 +13,7 @@
 #include "core/CResourceLoader.h"
 #include "gamedownloader.h"
 #include "downloadgui.h"
+#include "roomsgui.h"   // Paso SALA7
 
 #include <base/GsVirtualinput.h>
 #include <base/interface/ThreadPool.h>
@@ -163,6 +164,7 @@ private:
     bool mDoneExecSelection = false; // Tells if the Patch file has been selected if any
 
     DownloadGui mDownloadGui;
+    RoomsGui mRoomsGui;   // Paso SALA7: "Online rooms"
 };
 
 

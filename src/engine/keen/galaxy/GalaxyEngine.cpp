@@ -35,6 +35,7 @@ void NetTest_ClearLobby();    // Paso K4-44g: lives in NetTest.cpp
 int NetTest_GetGameId();      // Paso K4-44g: lives in NetTest.cpp
 int NetTest_GetGameDifficulty();  // Paso K4-5b: lives in NetTest.cpp
 int NetTest_GetClientStatus();  // Paso K4-10: 1 = connecting, 2 = connected
+std::string NetTest_GetRoomCode();   // Paso SALA8: lives in NetTest.cpp ("" = no room)
 Uint32 NetTest_GetServerSilence();   // Paso K4-68e: lives in NetTest.cpp
 void NetTest_StopClient();      // Paso K4-10
 extern bool gNetBlockInput;     // Paso K4-10: true = send no keys to the server
@@ -597,6 +598,8 @@ void GalaxyEngine::render()
     if (line1.empty() && SDL_GetTicks() < serverNoticeUntil)
         line1 = (NetTest_GetServerStartResult() == 1) ? "SERVER SUCCESSFULLY INITIALIZED"
                                                       : "SERVER FAILED TO INITIALIZE";
+    if (line1 == "SERVER SUCCESSFULLY INITIALIZED" && !NetTest_GetRoomCode().empty())
+        line1 = "YOUR ROOM IS OPEN: " + NetTest_GetRoomCode();   // Paso SALA8
 
     if (line1.empty() && SDL_GetTicks() < gLeaveUntil)
     {

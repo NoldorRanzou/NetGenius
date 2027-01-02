@@ -1,0 +1,47 @@
+# The relay that NetStunts, NetBOR, NetGenius and NetPoP share. It builds alone or
+# inside the project of a game, and needs nothing else.
+cmake_minimum_required(VERSION 3.16)
+project(netrelay C)
+option(RELAY_BUILD_TESTS "Build the test of the relay" ON)
+
+# For the games.
+add_library(relay_client STATIC relay_client.c relay_list.c relay_crypto.c relay_protocol.c)
+# For the server.
+add_library(relay_server STATIC relay_rooms.c relay_sessions.c relay_socket.c)
+target_link_libraries(relay_server PUBLIC relay_client)
+add_executable(NetRelay main.c)
+target_link_libraries(NetRelay PRIVATE relay_server)
+if(WIN32)
+    target_link_libraries(relay_client PUBLIC bcrypt)
+    target_link_libraries(relay_server PUBLIC ws2_32)
+    target_compile_definitions(relay_server PUBLIC _WIN32_WINNT=0x0601)
+endif()
+if(MINGW)
+    target_link_options(NetRelay PRIVATE -static)
+endif()
+set(relay_targets relay_client relay_server NetRelay)
+
+if(RELAY_BUILD_TESTS)
+    add_executable(test-relay tests/test-relay.c)
+    target_link_libraries(test-relay PRIVATE relay_server)
+    if(MINGW)
+        target_link_options(test-relay PRIVATE -static)
+    endif()
+    # By hand, against a server that is already running.
+    add_executable(try-relay tests/try-relay.c)
+    target_link_libraries(try-relay PRIVATE relay_server)
+    enable_testing()
+    add_test(NAME relay COMMAND test-relay)
+    list(APPEND relay_targets test-relay try-relay)
+endif()
+
+foreach(relay_target IN LISTS relay_targets)
+    target_include_directories(${relay_target} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_target_properties(${relay_target} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+    if(NOT WIN32)
+        target_compile_definitions(${relay_target} PRIVATE _DEFAULT_SOURCE)
+    endif()
+    if(NOT MSVC)
+        target_compile_options(${relay_target} PRIVATE -Wall -Wextra)
+    endif()
+endforeach()
