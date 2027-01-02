@@ -233,6 +233,7 @@ static void NetTest_ConsoleEvent(const std::string& text)
     fflush(stdout);
 }
 static bool NetTest_IsBanned(const std::string& ip);  // Paso 120b: lives further down
+static bool NetTest_IsOwnAddress(const ENetAddress& address);  // Paso BAN1: lives further down
 static std::string gPeerNames[12];  // Paso 180a: Server: spectator names, by connection seat (0-11)
 static std::string gSpecListNames[12];  // Paso 180c: list of spectators (names) for the TAB board
 static int gSpecListPing[12] = {0};     // Paso 180c: their pings
@@ -3165,7 +3166,9 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                 enet_peer_timeout(event.peer, 0, 3000, 8000);
                 // Paso K4-42b: the same PC connects again while its old connection still hangs (crash, failed join):
                 // an old connection from the same address, silent for 3+ seconds, is dropped right away
-                for (size_t p = 0; p < gServer->peerCount; p++)
+                // Paso BAN1: not for players of a relay: they all share our own address and are different people
+                const bool ownAddress = NetTest_IsOwnAddress(event.peer->address);
+                for (size_t p = 0; p < gServer->peerCount && !ownAddress; p++)
                 {
                     ENetPeer* old = &gServer->peers[p];
                     if (old == event.peer || old->state != ENET_PEER_STATE_CONNECTED)
@@ -3182,7 +3185,7 @@ static void NetTest_ServiceHost(ENetHost* host, const char* who)
                     enet_peer_disconnect(old, 0);      // ...the usual "LEFT" cleanup runs by itself
                     gLogging.textOut(FONTCOLORS::RED, std::string("[NET] Dropped an old silent connection from ") + ipText + "\n");
                 }
-                if (gDedicated && NetTest_IsBanned(ipText))  // Paso 120b
+                if (gDedicated && !ownAddress && NetTest_IsBanned(ipText))  // Paso 120b + BAN1
                 {
                     event.peer->data = (void*)(intptr_t)NET_NO_SLOT;  // No slot, not player 1
                     const std::string banMsg = "XBANNED BY SERVER";  // 'X' = "rejected", then the reason
@@ -4746,6 +4749,22 @@ static bool NetTest_IsBanned(const std::string& ip)
     return false;
 }
 
+// Paso BAN1: true if this address belongs to this same PC (127.0.0.1 or its own network address).
+// The relay of NukemNet hands us all its players from here, so this address does not say who they are.
+// How it works: a PC can only open a socket on an address of its own.
+static bool NetTest_IsOwnAddress(const ENetAddress& address)
+{
+    ENetSocket sock = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
+    if (sock == ENET_SOCKET_NULL)
+        return false;
+    ENetAddress test;
+    test.host = address.host;
+    test.port = 0;  // Any free port
+    const bool own = enet_socket_bind(sock, &test) == 0;
+    enet_socket_destroy(sock);
+    return own;
+}
+
 // Paso 119c: what to do with one typed line
 static void NetTest_ConsoleCommand(const std::string& line)
 {
@@ -4890,6 +4909,14 @@ static void NetTest_ConsoleCommand(const std::string& line)
         const int slot = (int)(intptr_t)peer->data;
         const std::string name = (slot >= 0 && slot < 8) ? NetTest_GetPlayerName(slot)
             : (!gPeerNames[id - 1].empty() ? gPeerNames[id - 1] : std::string("SPECTATOR"));
+        if (NetTest_IsOwnAddress(peer->address))  // Paso BAN1: banning it would ban everybody who uses the relay
+        {
+            NetTest_ConsolePrint(name + " comes from this PC's own address, like everybody in NukemNet's relay: the real IP is not known.");
+            NetTest_ConsolePrint("Only kicked, not banned. To keep this player out, also remove them from the NukemNet room.");
+            NetTest_ServerLog("BAN " + name + ": shared address " + ip + ", only kicked");
+            NetTest_KickPeer(peer, "KICKED BY SERVER");
+            return;
+        }
         if (!NetTest_IsBanned(ip))
         {
             gBanIps.push_back(ip);
